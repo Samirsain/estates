@@ -53,8 +53,9 @@ const day = (d: string) => formatIst(`${d}T00:00:00+05:30`);
 
 type Prepared = ReturnType<typeof prepareReceipts>[number];
 const COLUMNS = ["Plot", "Amount (₹)", "Pts", "Date", "Reference No.", "Record"];
-const NEW_PLOT_COLUMNS = ["Plot", "Plot total (₹)", "S.F.", "Plot Pts", "Date", "Save"];
-const emptySetup = () => ({ total: "", sf: "", date: istDay(new Date()), message: "" });
+// Owner 30 Nov 2026: Plot Pts use the S.F. above; CM is the plot's commission in rupees, saved with the price.
+const NEW_PLOT_COLUMNS = ["Plot", "Plot total (₹)", "CM", "Plot Pts", "Date", "Save"];
+const emptySetup = () => ({ total: "", cm: "", date: istDay(new Date()), message: "" });
 const COMMISSION_COLUMNS = ["Plot", "Paid to", "Commission (₹)", "Paid on", "Reference No.", "Pay"];
 const typeLabel = (t: string) => t.toLowerCase().split("_").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
 type Payout = { amount: string; paidOn: string; reference: string; message: string };
@@ -278,18 +279,29 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
     }
   }
 
-  function editSetup(bookingId: string, patch: Partial<ReturnType<typeof emptySetup>>) {
-    setSetups((all) => ({ ...all, [bookingId]: { ...emptySetup(), ...all[bookingId], message: "", ...patch } }));
+  /** The booking's open sale-commission line, which CM sets (a booking has at most one). */
+  const commissionLineOf = (bookingId: string) => commission.find((c) => c.bookingId === bookingId && c.payment === "NOT_PAID");
+  function setupOf(bookingId: string) {
+    const line = commissionLineOf(bookingId);
+    return setups[bookingId] ?? { ...emptySetup(), cm: line?.amount ? formatRupeeTyping(line.amount) : "" };
   }
-  async function saveSetup(booking: CalculatorBookingView, points: string, setOn: string) {
+  function editSetup(bookingId: string, patch: Partial<ReturnType<typeof emptySetup>>) {
+    const base = setupOf(bookingId);
+    setSetups((all) => ({ ...all, [bookingId]: { ...(all[bookingId] ?? base), message: "", ...patch } }));
+  }
+  async function saveSetup(booking: CalculatorBookingView, points: string, setOn: string, cm: string) {
     if (writing.current) return;
     writing.current = true;
     setBusy(true);
     try {
       const result = await savePlotTokensAction(booking.id, booking.plotId, points, setOn);
       if (result.ok) {
+        // The price is saved, so the plot leaves this table: any CM outcome goes to the notice.
+        const line = commissionLineOf(booking.id);
+        const saved = cm.trim() && line ? await saveCommissionPayoutAction(line.recordId, cm) : null;
         setSetups((all) => { const next = { ...all }; delete next[booking.id]; return next; });
-        setNotice(result.message);
+        setNotice(saved && !saved.ok ? `${result.message} CM not saved: ${saved.error}` : saved ? `${result.message} CM saved.` : result.message);
+        await loadCommission(projectId);
       } else editSetup(booking.id, { message: result.error });
       await load(booking.id);
     } catch { editSetup(booking.id, { message: "Could not confirm the save. Reload the worksheet to check." }); }
@@ -381,9 +393,10 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
               <tr>{NEW_PLOT_COLUMNS.map((title) => <th key={title} scope="col" className="whitespace-nowrap border-b border-r px-3 py-2 font-medium last:border-r-0 last:text-center">{title}</th>)}</tr>
             </thead>
             <tbody>{newPlots.map((plot) => {
-              const setup = setups[plot.id] ?? emptySetup();
-              const points = pointsForAmount(setup.total, setup.sf.trim() || null);
-              const problem = setup.message || (setup.total && !points ? "Check the plot total and S.F." : "") ||
+              const setup = setupOf(plot.id);
+              const line = commissionLineOf(plot.id);
+              const points = pointsForAmount(setup.total, formula);
+              const problem = setup.message || (setup.total && !points ? (formula === "" ? "Enter the S.F. above." : "Check the plot total and S.F.") : "") ||
                 (!setup.date || setup.date > istDay(new Date()) ? "Choose today or an earlier price date." : "");
               return <React.Fragment key={plot.id}>
                 <tr className="border-b">
@@ -392,15 +405,15 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
                     <Input aria-label={`Plot total for plot ${plot.plot}`} className="h-9" inputMode="decimal" autoComplete="off"
                       disabled={busy} value={setup.total} onChange={(e) => editSetup(plot.id, { total: formatRupeeTyping(e.target.value) })} />
                   </div></td>
-                  <td className={CELL}><div className="max-w-36">
-                    <Input aria-label={`S.F. for plot ${plot.plot}`} className="h-9" autoComplete="off" maxLength={160}
-                      disabled={busy} value={setup.sf} onChange={(e) => editSetup(plot.id, { sf: e.target.value })} />
-                  </div></td>
+                  <td className={CELL}>{line ? <div className="max-w-36">
+                    <Input aria-label={`CM (commission) for plot ${plot.plot}`} className="h-9" inputMode="decimal" autoComplete="off" placeholder="Not set"
+                      disabled={busy} value={setup.cm} onChange={(e) => editSetup(plot.id, { cm: formatRupeeTyping(e.target.value) })} />
+                  </div> : "—"}</td>
                   <td className={CELL}><output className="block break-all">{points ?? "—"}</output></td>
                   <td className={CELL}><Input aria-label={`Price date for plot ${plot.plot}`} className="h-9 max-w-36" type="date" disabled={busy}
                     value={setup.date} max={istDay(new Date())} onChange={(e) => editSetup(plot.id, { date: e.target.value })} /></td>
                   <td className={`${CELL} text-center`}><Button size="sm" aria-label={`Save plot ${plot.plot} price`} disabled={busy || !points || !!problem}
-                    onClick={() => points && saveSetup(views[plot.id], points, setup.date)}>Save</Button></td>
+                    onClick={() => points && saveSetup(views[plot.id], points, setup.date, setup.cm)}>Save</Button></td>
                 </tr>
                 {problem && <tr><td colSpan={NEW_PLOT_COLUMNS.length} className="border-b px-3 py-1.5 text-xs text-destructive" role="status">
                   Plot {plot.plot} · {problem}
