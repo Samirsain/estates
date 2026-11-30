@@ -16,6 +16,7 @@ import { decryptSensitive, encryptSensitive } from "@/lib/security/identity";
 import { lockBooking } from "@/lib/services/command";
 import { activeSchedule, reversePaymentReceived } from "@/lib/services/payment-service";
 import { approveVerifiedPayment } from "@/lib/services/payment-verification-service";
+import { istDay } from "@/lib/tasks";
 
 export type CalculatorResult = { ok: true; message: string } | { ok: false; error: string };
 
@@ -35,10 +36,14 @@ export async function finishCalculatorPasskeyAction(response: RegistrationRespon
   return finishCalculatorPasskey(await requireStaff("PAYMENT_CALCULATOR_APPROVE"), response);
 }
 
-export async function savePlotTokensAction(bookingId: string, plotId: string, tokens: string): Promise<CalculatorResult> {
-  await mdOnly();
+export async function savePlotTokensAction(bookingId: string, plotId: string, tokens: string, setOn: string): Promise<CalculatorResult> {
+  const actor = await mdOnly();
   if (typeof tokens !== "string" || !validPlotTokens(tokens) || typeof bookingId !== "string" || typeof plotId !== "string") {
     return { ok: false, error: "Check the plot and token quantity." };
+  }
+  // Owner 30 Nov 2026 — the day the plot price was fixed, kept on the booking's history (no amount).
+  if (typeof setOn !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(setOn) || setOn > istDay(new Date())) {
+    return { ok: false, error: "Choose today or an earlier price date." };
   }
   return db.$transaction(async (tx) => {
     await lockBooking(tx, bookingId);
@@ -54,6 +59,7 @@ export async function savePlotTokensAction(bookingId: string, plotId: string, to
       }
     } else {
       await tx.calculatorPriceBasis.create({ data: { bookingId, tokenCipher: encryptSensitive(tokens) } });
+      await tx.bookingEvent.create({ data: { bookingId, actorRef: actor.staffAccountId, action: "PLOT_PRICE_SET", detail: { setOn } } });
     }
     return { ok: true, message: "Plot tokens saved." };
   });
@@ -90,6 +96,7 @@ async function bookingView(bookingId: string) {
         },
       },
       scheduleVersions: { where: { status: "PENDING" }, select: { id: true } },
+      events: { where: { action: "PLOT_PRICE_SET" }, orderBy: { at: "desc" }, take: 1, select: { detail: true } },
     },
   });
   if (!booking) return null;
@@ -104,6 +111,7 @@ async function bookingView(bookingId: string) {
   return {
     id: booking.id,
     tokens: booking.calculatorBasis ? decryptSensitive(booking.calculatorBasis.tokenCipher) : null,
+    priceSetOn: (booking.events[0]?.detail as { setOn?: string } | null)?.setOn ?? null,
     plotId: booking.plotId,
     project: `${booking.project.projectCode} · ${booking.project.name}`,
     customer: booking.primaryPerson

@@ -9,7 +9,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { emptyReceipt, pointsForAmount, prepareReceipts, type ReceiptDraft } from "./receipt-queue";
 import { PasswordInput } from "@/components/ui/password-input";
-import { RemarkSelect } from "@/components/ui/remark-select";
 import type { StaffRole } from "@/lib/security/permissions";
 import { formatIst, istDay } from "@/lib/tasks";
 import {
@@ -50,9 +49,9 @@ const paymentValue = (basis: string | null, units: bigint) =>
 const day = (d: string) => formatIst(`${d}T00:00:00+05:30`);
 
 type Prepared = ReturnType<typeof prepareReceipts>[number];
-const COLUMNS = ["Plot", "Amount (₹)", "Pts", "Date", "Reference No.", "Remark", "Record"];
-const NEW_PLOT_COLUMNS = ["Plot", "Plot total (₹)", "S.F.", "Plot Pts", "Save"];
-const EMPTY_SETUP = { total: "", sf: "", message: "" };
+const COLUMNS = ["Plot", "Amount (₹)", "Pts", "Date", "Reference No.", "Record"];
+const NEW_PLOT_COLUMNS = ["Plot", "Plot total (₹)", "S.F.", "Plot Pts", "Date", "Save"];
+const emptySetup = () => ({ total: "", sf: "", date: istDay(new Date()), message: "" });
 const CELL = "border-r px-3 py-1 align-middle last:border-r-0 focus-within:bg-secondary/40";
 
 export default function PaymentCalculatorClient({ role, actorName, staffAccountId, bookings, initialBookingId, expiresAt }: {
@@ -64,7 +63,7 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
   const [useFormula, setUseFormula] = React.useState(false);
   const [sf, setSf] = React.useState("");
   // New plot price, per booking: its own total and its own S.F., apart from the receipts' S.F.
-  const [setups, setSetups] = React.useState<Record<string, { total: string; sf: string; message: string }>>({});
+  const [setups, setSetups] = React.useState<Record<string, ReturnType<typeof emptySetup>>>({});
   const [drafts, setDrafts] = React.useState(() => initialBooking ? [emptyReceipt(1, initialBooking.projectId, initialBooking.id)] : []);
   const [views, setViews] = React.useState<Record<string, CalculatorBookingView>>({});
   const [active, setActive] = React.useState(1);
@@ -211,7 +210,7 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
       for (const { draft, view: booking, units, points } of list) {
         const expectedReceived = balances.get(booking.id) ?? booking.received;
         const input = { bookingId: booking.id, plotId: booking.plotId, percent: fromUnits(units),
-          expectedReceived, reference: draft.reference.trim(), remark: draft.remark.trim(), payerName: draft.payerName.trim(),
+          expectedReceived, reference: draft.reference.trim(), payerName: draft.payerName.trim(),
           payerReference: draft.payerReference.trim(), paidOn: draft.date };
         const payload = JSON.stringify(input);
         let attempt = keys.current.get(draft.id);
@@ -239,15 +238,15 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
     }
   }
 
-  function editSetup(bookingId: string, patch: { total?: string; sf?: string; message?: string }) {
-    setSetups((all) => ({ ...all, [bookingId]: { ...EMPTY_SETUP, ...all[bookingId], message: "", ...patch } }));
+  function editSetup(bookingId: string, patch: Partial<ReturnType<typeof emptySetup>>) {
+    setSetups((all) => ({ ...all, [bookingId]: { ...emptySetup(), ...all[bookingId], message: "", ...patch } }));
   }
-  async function saveSetup(booking: CalculatorBookingView, points: string) {
+  async function saveSetup(booking: CalculatorBookingView, points: string, setOn: string) {
     if (writing.current) return;
     writing.current = true;
     setBusy(true);
     try {
-      const result = await savePlotTokensAction(booking.id, booking.plotId, points);
+      const result = await savePlotTokensAction(booking.id, booking.plotId, points, setOn);
       if (result.ok) {
         setSetups((all) => { const next = { ...all }; delete next[booking.id]; return next; });
         setNotice(result.message);
@@ -297,15 +296,14 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
           </div>
         </div>
         {projectId && <div className="max-w-full overflow-x-auto rounded-lg border bg-card">
-          <table ref={table} aria-label="Payment entries" className="w-full min-w-[64rem] table-fixed border-collapse text-left text-sm tabular-nums">
+          <table ref={table} aria-label="Payment entries" className="w-full min-w-[52rem] table-fixed border-collapse text-left text-sm tabular-nums">
             <colgroup>
-              <col className="w-[13%]" />
-              <col className="w-[15%]" />
-              <col className="w-[9%]" />
-              <col className="w-[15%]" />
-              <col className="w-[16%]" />
-              <col className="w-[21%]" />
-              <col className="w-[11%]" />
+              <col className="w-[18%]" />
+              <col className="w-[18%]" />
+              <col className="w-[10%]" />
+              <col className="w-[18%]" />
+              <col className="w-[22%]" />
+              <col className="w-[14%]" />
             </colgroup>
             <thead className="bg-secondary/60 text-xs">
               <tr>{COLUMNS.map((title) => <th key={title} scope="col" className="whitespace-nowrap border-b border-r px-3 py-2 font-medium last:border-r-0">{title}</th>)}</tr>
@@ -328,8 +326,6 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
                   <td data-sheet-cell className={CELL}><Input aria-label="Receipt date" className="h-9 max-w-36" type="date" disabled={locked} value={draft.date} max={istDay(new Date())} onChange={(e) => change(draft.id, { date: e.target.value })} /></td>
                   <td data-sheet-cell className={CELL}><Input aria-label="Payment Reference No." className="h-9" maxLength={60} autoComplete="off" disabled={locked}
                     value={draft.reference} onChange={(e) => change(draft.id, { reference: e.target.value })} /></td>
-                  <td data-sheet-cell className={CELL}><RemarkSelect presets="paymentReceived" className="h-9" disabled={locked}
-                    value={draft.remark} onChange={(remark) => change(draft.id, { remark })} /></td>
                   <td data-sheet-cell className={`${CELL} relative`}>
                     <div className="pr-2">
                       {draft.saved ? <span className="block py-1 font-medium">Recorded</span> : <Button size="sm" className="px-2.5" disabled={!row.ready || busy} onClick={() => record([row])}>Record</Button>}
@@ -351,22 +347,24 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
         </div>}
         {/* Plots with no saved price yet: entered once, each with its own S.F. Empty S.F. = the total itself. */}
         {!!newPlots.length && <div className="max-w-full overflow-x-auto rounded-lg border bg-card">
-          <table className="w-full min-w-[42rem] table-fixed border-collapse text-left text-sm tabular-nums">
+          <table className="w-full min-w-[52rem] table-fixed border-collapse text-left text-sm tabular-nums">
             <caption className="border-b px-3 py-2 text-left text-sm font-medium">New plot price (one time)</caption>
             <colgroup>
-              <col className="w-[24%]" />
-              <col className="w-[24%]" />
-              <col className="w-[24%]" />
-              <col className="w-[14%]" />
-              <col className="w-[14%]" />
+              <col className="w-[18%]" />
+              <col className="w-[20%]" />
+              <col className="w-[20%]" />
+              <col className="w-[12%]" />
+              <col className="w-[18%]" />
+              <col className="w-[12%]" />
             </colgroup>
             <thead className="bg-secondary/60 text-xs">
               <tr>{NEW_PLOT_COLUMNS.map((title) => <th key={title} scope="col" className="whitespace-nowrap border-b border-r px-3 py-2 font-medium last:border-r-0">{title}</th>)}</tr>
             </thead>
             <tbody>{newPlots.map((plot) => {
-              const setup = setups[plot.id] ?? EMPTY_SETUP;
+              const setup = setups[plot.id] ?? emptySetup();
               const points = pointsForAmount(setup.total, setup.sf.trim() || null);
-              const problem = setup.message || (setup.total && !points ? "Check the plot total and S.F." : "");
+              const problem = setup.message || (setup.total && !points ? "Check the plot total and S.F." : "") ||
+                (!setup.date || setup.date > istDay(new Date()) ? "Choose today or an earlier price date." : "");
               return <React.Fragment key={plot.id}>
                 <tr className="border-b">
                   <td className={CELL}><PlotLabel plot={plot} /></td>
@@ -379,8 +377,10 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
                       disabled={busy} value={setup.sf} onChange={(e) => editSetup(plot.id, { sf: e.target.value })} />
                   </div></td>
                   <td className={CELL}><output className="block break-all">{points ?? "—"}</output></td>
-                  <td className={CELL}><Button size="sm" className="px-2.5" aria-label={`Save plot ${plot.plot} price`} disabled={busy || !points}
-                    onClick={() => points && saveSetup(views[plot.id], points)}>Save</Button></td>
+                  <td className={CELL}><Input aria-label={`Price date for plot ${plot.plot}`} className="h-9 max-w-36" type="date" disabled={busy}
+                    value={setup.date} max={istDay(new Date())} onChange={(e) => editSetup(plot.id, { date: e.target.value })} /></td>
+                  <td className={CELL}><Button size="sm" className="px-2.5" aria-label={`Save plot ${plot.plot} price`} disabled={busy || !points || !!problem}
+                    onClick={() => points && saveSetup(views[plot.id], points, setup.date)}>Save</Button></td>
                 </tr>
                 {problem && <tr><td colSpan={NEW_PLOT_COLUMNS.length} className="border-b px-3 py-1.5 text-xs text-destructive" role="status">
                   Plot {plot.plot} · {problem}
@@ -409,6 +409,7 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
             <dl className="flex flex-wrap gap-x-8 gap-y-2 tabular-nums">
               <div><dt className="text-xs">Paid</dt><dd className="break-all font-medium">{paymentValue(view.tokens, summary.received)}</dd></div>
               <div><dt className="text-xs">Balance</dt><dd className="break-all font-medium">{paymentValue(view.tokens, summary.outstanding)}</dd></div>
+              {view.priceSetOn && <div><dt className="text-xs">Price date</dt><dd className="font-medium">{day(view.priceSetOn)}</dd></div>}
             </dl>
           </PaymentSection>
           <PaymentSection title="Instalment schedule">

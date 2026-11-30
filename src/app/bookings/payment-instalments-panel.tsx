@@ -191,7 +191,6 @@ export function PaymentInstalmentsPanel({
                 <tr>
                   <th className={TH}>Sr No</th>
                   <th className={TH}>Reference No</th>
-                  <th className={TH}>Remark</th>
                   <th className={TH}>Date</th>
                   <th className={TH}>Paid</th>
                   <th className={TH}>Checked by</th>
@@ -203,7 +202,7 @@ export function PaymentInstalmentsPanel({
                   // Revised brief §6.3 — progress with no individual history behind it.
                   <tr>
                     <td className={TD}>—</td>
-                    <td className={TD} colSpan={3}>
+                    <td className={TD} colSpan={2}>
                       Paid earlier, carried over — no separate entries
                     </td>
                     <td className={TD}>{paidPct(opening)}</td>
@@ -222,7 +221,6 @@ export function PaymentInstalmentsPanel({
                         {e.reference}
                         {e.payerName && <span className="block text-[11px] text-amber-800">paid by {e.payerName}</span>}
                       </td>
-                      <td className={TD}>{e.remark ?? "—"}</td>
                       <td className={TD}>{formatIst(e.paidOn)}</td>
                       <td className={TD}>{paidPct(unitsOf(e.percent))}</td>
                       <td className={TD}>{e.confirmedByRef}</td>

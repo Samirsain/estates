@@ -361,16 +361,15 @@ export type ApprovalInput = {
   bookingId: string;
   percent: string;
   paidOn: string;
-  /** Owner 30 Nov 2026 — the old Confirm Payment Received details: bank reference, remark, third-party payer. */
+  /** Owner 30 Nov 2026 — the old Confirm Payment Received details: bank reference and third-party payer. */
   reference: string;
-  remark: string;
   payerName: string;
   payerReference: string;
   expectedReceived: string;
   idempotencyKey: string;
 };
 
-const APPROVAL_FIELDS = ["plotId", "bookingId", "percent", "paidOn", "reference", "remark", "payerName", "payerReference", "expectedReceived", "idempotencyKey"];
+const APPROVAL_FIELDS = ["plotId", "bookingId", "percent", "paidOn", "reference", "payerName", "payerReference", "expectedReceived", "idempotencyKey"];
 
 /**
  * Revised brief §8 — the only shape an approval may take. Any other field (a
@@ -389,7 +388,6 @@ export function readApproval(input: unknown): { ok: true; value: ApprovalInput }
     percent: text("percent"),
     paidOn: text("paidOn"),
     reference: text("reference"),
-    remark: text("remark"),
     payerName: text("payerName"),
     payerReference: text("payerReference"),
     expectedReceived: text("expectedReceived"),
@@ -410,9 +408,9 @@ export function readApproval(input: unknown): { ok: true; value: ApprovalInput }
   if (!value.bookingId) return { ok: false, error: "Nothing was saved: choose the Booking again." };
   if (!value.reference) return { ok: false, error: "Enter the Payment Reference No." };
   if (value.payerReference && !value.payerName) return { ok: false, error: "Enter the name of the person who paid." };
-  if ([value.reference, value.remark, value.payerName, value.payerReference].some(monetaryText)) return { ok: false, error: MONETARY_TEXT_REFUSAL };
-  if (value.reference.length > 60 || value.remark.length > 200 || value.payerName.length > 100 || value.payerReference.length > 60) {
-    return { ok: false, error: "Nothing was saved: shorten the reference, remark or payer details." };
+  if ([value.reference, value.payerName, value.payerReference].some(monetaryText)) return { ok: false, error: MONETARY_TEXT_REFUSAL };
+  if (value.reference.length > 60 || value.payerName.length > 100 || value.payerReference.length > 60) {
+    return { ok: false, error: "Nothing was saved: shorten the reference or payer details." };
   }
   return { ok: true, value };
 }

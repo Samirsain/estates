@@ -160,7 +160,6 @@ export async function approveVerifiedPayment(
     paidOn: Date;
     reference: string;
     /** Owner 30 Nov 2026 — the old Confirm Payment Received details, entered by MD. */
-    remark?: string;
     payerName?: string;
     payerReference?: string;
     expectedReceived: string;
@@ -172,7 +171,7 @@ export async function approveVerifiedPayment(
   const requestId = args.requestId ?? null;
   const reference = args.reference.trim();
   if (!reference) blocked("Enter the Payment Reference No.");
-  if ([reference, args.remark, args.payerName, args.payerReference].some((text) => text && monetaryText(text))) blocked(MONETARY_TEXT_REFUSAL);
+  if ([reference, args.payerName, args.payerReference].some((text) => text && monetaryText(text))) blocked(MONETARY_TEXT_REFUSAL);
   return confirmPaymentReceived({
     idempotencyKey: requestId ? `PCTAPPR-${requestId}` : args.idempotencyKey,
     actorRef: args.actorRef,
@@ -181,7 +180,6 @@ export async function approveVerifiedPayment(
     percent: args.percent,
     paidOn: args.paidOn,
     reference,
-    remark: args.remark?.trim() || undefined,
     payerName: args.payerName,
     payerReference: args.payerReference,
     expectedProgress: args.expectedReceived,

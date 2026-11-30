@@ -203,7 +203,6 @@ const goodApproval = {
   percent: "6.8",
   paidOn: "2026-11-25",
   reference: "UTR1",
-  remark: "Received by UPI",
   payerName: "",
   payerReference: "",
   expectedReceived: "37",
@@ -212,7 +211,7 @@ const goodApproval = {
 assert.ok(readApproval(goodApproval).ok);
 assert.ok(readApproval({ ...goodApproval, payerName: "Ravi Kumar", payerReference: "UTR998877" }).ok);
 // Owner 30 Nov 2026 — a bank reference is required, a payer reference needs its payer, and no detail may carry an amount.
-for (const bad of [{ reference: "" }, { payerReference: "UTR9" }, { remark: "Rs 5000 by UPI" }, { payerName: "5 lakh" }, { reference: "x".repeat(61) }]) {
+for (const bad of [{ reference: "" }, { payerReference: "UTR9" }, { reference: "Rs 5000 UPI" }, { payerName: "5 lakh" }, { reference: "x".repeat(61) }, { remark: "x" }]) {
   assert.ok(!readApproval({ ...goodApproval, ...bad }).ok, JSON.stringify(bad));
 }
 for (const extra of [{ dealValue: "50000" }, { amount: "3400" }, { cumulative: "21900" }, { rupees: 1 }, { safetyFactor: 25 }, { divisor: 25 }, { tokens: "20000" }]) {
