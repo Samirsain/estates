@@ -56,6 +56,7 @@ const COLUMNS = ["Plot", "Amount (₹)", "Pts", "Date", "Reference No.", "Record
 const NEW_PLOT_COLUMNS = ["Plot", "Plot total (₹)", "S.F.", "Plot Pts", "Date", "Save"];
 const emptySetup = () => ({ total: "", sf: "", date: istDay(new Date()), message: "" });
 const COMMISSION_COLUMNS = ["Plot", "Paid to", "Commission (₹)", "Paid on", "Reference No.", "Pay"];
+const typeLabel = (t: string) => t.toLowerCase().split("_").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
 type Payout = { amount: string; paidOn: string; reference: string; message: string };
 const emptyPayout = (): Payout => ({ amount: "", paidOn: istDay(new Date()), reference: "", message: "" });
 const CELL = "border-r px-3 py-1 align-middle last:border-r-0 focus-within:bg-secondary/40";
@@ -424,14 +425,14 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
         {/* Sale commission (owner, 30 Nov 2026): only lines that are Ready and unpaid. The MD sets
             one rupee total per line (no S.F.) and pays it once; a paid line leaves the table. */}
         {projectId && <div className="max-w-full overflow-x-auto rounded-lg border bg-card">
-          <table className="w-full min-w-[52rem] table-fixed border-collapse text-left text-sm tabular-nums">
+          <table className="w-full min-w-[56rem] table-fixed border-collapse text-left text-sm tabular-nums">
             <caption className="border-b px-3 py-2 text-left text-sm font-medium">Commission</caption>
             <colgroup>
-              <col className="w-[8%]" />
-              <col className="w-[24%]" />
-              <col className="w-[24%]" />
               <col className="w-[16%]" />
-              <col className="w-[18%]" />
+              <col className="w-[22%]" />
+              <col className="w-[22%]" />
+              <col className="w-[14%]" />
+              <col className="w-[16%]" />
               <col className="w-[10%]" />
             </colgroup>
             <thead className="bg-secondary/60 text-xs">
@@ -444,8 +445,15 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
               const ready = !!c.amount && !!payout.paidOn && payout.paidOn <= istDay(new Date()) && !!payout.reference.trim();
               return <React.Fragment key={c.recordId}>
                 <tr className="border-b">
-                  <td className={CELL}><strong>{c.plot}</strong></td>
-                  <td className={CELL}><span className="block break-words">{c.beneficiary} · {c.type === "DIRECT" ? "Direct" : "Loyalty"}</span></td>
+                  {/* Which plot and who: number and type over the project; ID and name over the commission kind. */}
+                  <td className={CELL}>
+                    <span className="block break-words"><strong>{c.plot}</strong> {typeLabel(c.plotType)}</span>
+                    <span className="block break-words text-xs text-muted-foreground">{c.project}</span>
+                  </td>
+                  <td className={CELL}>
+                    <span className="block break-words"><strong>{c.beneficiaryRef ?? "—"}</strong> {c.beneficiary}</span>
+                    <span className="block text-xs text-muted-foreground">{c.type === "DIRECT" ? "Direct" : "Loyalty"}</span>
+                  </td>
                   <td className={CELL}><div className="flex items-center gap-1">
                     <Input aria-label={`Commission for plot ${c.plot}, ${c.beneficiary}`} className="h-9 max-w-32" inputMode="decimal" autoComplete="off"
                       placeholder="Not set" disabled={busy} value={payout.amount} onChange={(e) => editPayout(c, { amount: formatRupeeTyping(e.target.value) })} />

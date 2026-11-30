@@ -14,8 +14,13 @@ export type WorksheetCommission = {
   recordId: string;
   bookingId: string;
   plot: string;
+  plotType: string;
+  /** "CODE · Name" of the plot's project. */
+  project: string;
   type: "DIRECT" | "LOYALTY";
   beneficiary: string;
+  /** Member ID for Direct, Customer ID for Loyalty (the other one when that is missing). */
+  beneficiaryRef: string | null;
   beneficiaryRole: BeneficiaryRole;
   milestonePercent: string;
   eligibility: EligibilityState;
@@ -56,9 +61,11 @@ export async function listProjectCommission(projectId: string): Promise<Workshee
       holdReason: true,
       payment: true,
       paidOn: true,
-      beneficiaryPerson: { select: { fullName: true } },
+      beneficiaryPerson: {
+        select: { fullName: true, memberProfile: { select: { memberId: true } }, customerProfile: { select: { customerId: true } } },
+      },
       externalReference: { select: { rawValue: true } },
-      booking: { select: { plot: { select: { plotNumber: true } } } },
+      booking: { select: { plot: { select: { plotNumber: true, plotType: true } }, project: { select: { projectCode: true, name: true } } } },
     },
   });
   const bookingIds = [...new Set(records.flatMap((r) => (r.bookingId ? [r.bookingId] : [])))];
@@ -70,8 +77,13 @@ export async function listProjectCommission(projectId: string): Promise<Workshee
       recordId: r.id,
       bookingId: r.bookingId,
       plot: r.booking.plot.plotNumber,
+      plotType: r.booking.plot.plotType,
+      project: `${r.booking.project.projectCode} · ${r.booking.project.name}`,
       type: r.type,
       beneficiary: r.beneficiaryPerson.fullName,
+      beneficiaryRef: r.type === "DIRECT"
+        ? r.beneficiaryPerson.memberProfile?.memberId ?? r.beneficiaryPerson.customerProfile?.customerId ?? null
+        : r.beneficiaryPerson.customerProfile?.customerId ?? r.beneficiaryPerson.memberProfile?.memberId ?? null,
       beneficiaryRole: r.beneficiaryRole,
       milestonePercent: r.milestonePercent.toFixed(0),
       eligibility: r.eligibility,

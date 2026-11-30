@@ -364,9 +364,13 @@ async function main() {
 
   // --- worksheet commission (owner, 30 Nov 2026)
   const ACCOUNTS = { actorRef: `${TAG}-ACC`, actorRole: "ACCOUNTS" };
-  // The seeded Member's bank is not verified, so its commission goes On Hold at the
-  // milestone: Pay is refused there. An eligible Member (verified bank, Aadhaar) for the rest.
-  const held = await makeBooking(project.id, member.personId, 93);
+  // A Member with no bank on file: the commission goes On Hold at the milestone and Pay is
+  // refused there. An eligible Member (verified bank, Aadhaar) for the rest.
+  const noBank = await db.person.create({
+    data: { fullName: `${TAG} No Bank Member`, primaryMobile: "9100000898", aadhaarCipher: encryptSensitive("291000008980"), aadhaarLastFour: "8980", aadhaarStatus: "AVAILABLE" },
+  });
+  await db.memberProfile.create({ data: { memberId: `${TAG}-M-NB`, personId: noBank.id, activationDate: day(-400), reraStatus: "REGISTERED", reraNumber: `RERA-${TAG}-NB` } });
+  const held = await makeBooking(project.id, noBank.id, 93);
   await approve(held, "25", "0");
   const heldDirect = (await booking(held)).commissions.find((c) => c.type === "DIRECT")!;
   assert.equal(heldDirect.eligibility, "ON_HOLD");
@@ -389,6 +393,8 @@ async function main() {
   assert.equal(direct.eligibility, "READY");
   const row = async () => (await listProjectCommission(project.id)).find((r) => r.recordId === direct.id);
   assert.equal((await row())!.amount, null);
+  assert.equal((await row())!.beneficiaryRef, `${TAG}-M-WC`, "Paid to shows the Member ID with the name");
+  assert.equal((await row())!.project, `${TAG}-P · ${TAG} Project`, "the plot shows its project as CODE · Name");
   await assert.rejects(saveCommissionPayout({ actorRef: CRM, actorRole: "CRM", recordId: direct.id, amount: "50000" }), /Only MD/);
   for (const bad of ["", "0", "abc"]) await assert.rejects(saveCommissionPayout({ ...md, recordId: direct.id, amount: bad }));
   assert.equal((await saveCommissionPayout({ ...md, recordId: direct.id, amount: "₹ 50,000.5" })).amount, "50000.50");
