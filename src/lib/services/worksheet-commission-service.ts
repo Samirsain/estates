@@ -114,6 +114,8 @@ export async function payWorksheetCommission(args: {
   actorRef: string;
   actorRole: string;
   recordId: string;
+  /** The rupees on the MD's screen; Pay refuses when it is not the saved amount. */
+  amount: string;
   paidOn: Date;
   reference: string;
   early: boolean;
@@ -125,8 +127,12 @@ export async function payWorksheetCommission(args: {
   if ([reference, reason].some((text) => text && monetaryText(text))) blocked(MONETARY_TEXT_REFUSAL);
   if (args.early && !reason) blocked("Paid Early needs a reason.");
   const { slot } = await saleRecord(db, args.recordId);
-  if (!(await db.commissionPayoutBasis.findUnique({ where: { bookingId_type_beneficiaryRole: slot } }))) {
-    blocked("Set the commission amount first.");
+  const basis = await db.commissionPayoutBasis.findUnique({ where: { bookingId_type_beneficiaryRole: slot } });
+  if (!basis) blocked("Set the commission amount first.");
+  const shown = parseRupees(args.amount);
+  const saved = parseRupees(decryptSensitive(basis.payoutCipher));
+  if ("error" in shown || "error" in saved || shown.paise !== saved.paise) {
+    blocked("The amount on screen is not the saved one. Save it before paying.");
   }
   return markCommissionPaid({
     idempotencyKey: args.idempotencyKey,

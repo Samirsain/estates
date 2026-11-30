@@ -222,6 +222,8 @@ function MaybeMore({ count, children }: { count: number; children: React.ReactNo
 const humanise = (v: string) => v.charAt(0) + v.slice(1).toLowerCase().replaceAll("_", " ");
 /** Trial: a sale commission's rate is private (null) — MD sets it in rupees in the worksheet. */
 const rateOf = (c: { percent: string | null }) => (c.percent === null ? "Set by MD" : `${c.percent}%`);
+/** A frozen booking term: null = Disabled, "" = private in the trial (loader), else the rate. */
+const termRate = (v: string | null) => (v === null ? "Disabled" : v === "" ? "Set by MD" : `${rateLabel(v)}%`);
 
 /**
  * DESIGN §4.2 wording, with one change the owner asked for: everything that is
@@ -1903,13 +1905,13 @@ function BookingDetailPanel({
               <li className="flex justify-between gap-3">
                 <span className="text-muted-foreground">Commission</span>
                 <span className="tabular-nums">
-                  {row.commissionTerms.direct ? `${rateLabel(row.commissionTerms.direct)}%` : "Disabled"}
+                  {termRate(row.commissionTerms.direct)}
                 </span>
               </li>
               <li className="flex justify-between gap-3">
                 <span className="text-muted-foreground">Loyalty Points</span>
                 <span className="tabular-nums">
-                  {row.commissionTerms.loyalty ? `${rateLabel(row.commissionTerms.loyalty)}%` : "Disabled"}
+                  {termRate(row.commissionTerms.loyalty)}
                 </span>
               </li>
               {row.royaltyTokens !== null && (

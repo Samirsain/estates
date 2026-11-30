@@ -157,7 +157,8 @@ export async function runReport(
         route: ROUTE[c.beneficiaryRole] ?? c.beneficiaryRole,
         type: c.type,
         projectSettingsVersion: c.booking?.commissionVersion ? `V${c.booking.commissionVersion.version}` : null,
-        frozenRule: c.ruleVersion,
+        // The engine writes the rate into the rule ("…/3%@25"), so it is private too.
+        frozenRule: saleCommissionPrivate(c.type) ? null : c.ruleVersion,
         percent: saleCommissionPrivate(c.type) ? null : c.percent.toFixed(2),
         milestonePercent: c.milestonePercent.toFixed(2),
         eligibility: c.eligibility,

@@ -9,7 +9,7 @@ import { can } from "@/lib/security/permissions";
 import { maskMobile } from "@/lib/security/identity";
 import { listBookings } from "@/lib/services/booking-service";
 import { locationChargeLabel } from "@/lib/domain/inventory";
-import { paymentTrialEnabled, shownPaid } from "@/lib/domain/payment-percent";
+import { paymentTrialEnabled, saleCommissionPrivate, shownPaid } from "@/lib/domain/payment-percent";
 import type { BookableView, BookingRowView } from "./bookings-client";
 
 /**
@@ -140,13 +140,14 @@ export const bookingRow = (b: Awaited<ReturnType<typeof listBookings>>[number]):
     commissionTerms: b.commissionVersion
       ? {
           version: b.commissionVersion.version,
+          // null = Disabled; "" = enabled but private (trial: MD sets it in rupees in the worksheet).
           direct:
             b.commissionVersion.directEnabled && b.commissionVersion.directPercent
-              ? b.commissionVersion.directPercent.toString()
+              ? saleCommissionPrivate("DIRECT") ? "" : b.commissionVersion.directPercent.toString()
               : null,
           loyalty:
             b.commissionVersion.loyaltyEnabled && b.commissionVersion.loyaltyPercent
-              ? b.commissionVersion.loyaltyPercent.toString()
+              ? saleCommissionPrivate("LOYALTY") ? "" : b.commissionVersion.loyaltyPercent.toString()
               : null,
         }
       : null,

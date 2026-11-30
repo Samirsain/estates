@@ -55,7 +55,7 @@ type Prepared = ReturnType<typeof prepareReceipts>[number];
 const COLUMNS = ["Plot", "Amount (₹)", "Pts", "Date", "Reference No.", "Record"];
 const NEW_PLOT_COLUMNS = ["Plot", "Plot total (₹)", "S.F.", "Plot Pts", "Date", "Save"];
 const emptySetup = () => ({ total: "", sf: "", date: istDay(new Date()), message: "" });
-const COMMISSION_COLUMNS = ["Plot", "Kisko", "Status", "Commission (₹)", "Paid on", "Reference No.", "Pay"];
+const COMMISSION_COLUMNS = ["Plot", "Paid to", "Status", "Commission (₹)", "Paid on", "Reference No.", "Pay"];
 type Payout = { amount: string; paidOn: string; reference: string; reason: string; message: string };
 const emptyPayout = (): Payout => ({ amount: "", paidOn: istDay(new Date()), reference: "", reason: "", message: "" });
 const words = (v: string) => v.charAt(0) + v.slice(1).toLowerCase().replaceAll("_", " ");
@@ -202,7 +202,7 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
   async function payCommission(c: WorksheetCommission, early: boolean) {
     if (writing.current) return;
     const payout = payoutOf(c);
-    const input = { recordId: c.recordId, paidOn: payout.paidOn, reference: payout.reference.trim(), early, reason: early ? payout.reason.trim() : "" };
+    const input = { recordId: c.recordId, amount: payout.amount, paidOn: payout.paidOn, reference: payout.reference.trim(), early, reason: early ? payout.reason.trim() : "" };
     const payload = JSON.stringify(input);
     let attempt = payKeys.current.get(c.recordId);
     if (!attempt || attempt.payload !== payload) {
@@ -465,7 +465,7 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
                   </div> : c.amount ? `₹${formatRupeeTyping(c.amount)}` : "—"}</td>
                   <td className={CELL}>{payable ? <Input aria-label={`Commission paid on, plot ${c.plot}`} className="h-9 max-w-36" type="date"
                     disabled={busy} value={payout.paidOn} max={istDay(new Date())} onChange={(e) => editPayout(c, { paidOn: e.target.value })} />
-                    : c.paidOn ? formatIst(c.paidOn) : "—"}</td>
+                    : "—"}</td>
                   <td className={CELL}>{payable ? <Input aria-label={`Commission reference, plot ${c.plot}`} className="h-9" maxLength={60} autoComplete="off"
                     disabled={busy} value={payout.reference} onChange={(e) => editPayout(c, { reference: e.target.value })} />
                     : <span className="block break-all">{c.reference ?? "—"}</span>}</td>

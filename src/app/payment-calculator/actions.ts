@@ -166,12 +166,12 @@ export async function saveCommissionPayoutAction(recordId: string, amount: strin
 }
 
 export async function payCommissionAction(
-  input: { recordId: string; paidOn: string; reference: string; early: boolean; reason: string },
+  input: { recordId: string; amount: string; paidOn: string; reference: string; early: boolean; reason: string },
   key: string
 ): Promise<CalculatorResult> {
   try {
     const actor = await mdOnly();
-    if (!input || typeof input.recordId !== "string" || typeof input.reference !== "string" || typeof input.reason !== "string"
+    if (!input || typeof input.recordId !== "string" || typeof input.amount !== "string" || typeof input.reference !== "string" || typeof input.reason !== "string"
       || typeof input.early !== "boolean" || typeof input.paidOn !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(input.paidOn) || typeof key !== "string") {
       return { ok: false, error: "Check the paid date and reference." };
     }
@@ -180,6 +180,7 @@ export async function payCommissionAction(
       actorRef: actor.staffAccountId,
       actorRole: actor.role,
       recordId: input.recordId,
+      amount: input.amount,
       paidOn: new Date(`${input.paidOn}T00:00:00+05:30`),
       reference: input.reference,
       early: input.early,

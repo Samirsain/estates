@@ -1201,7 +1201,8 @@ export async function loadBookingDetail(bookingId: string) {
       paidOn: c.paidOn?.toISOString() ?? null,
       paymentRemarks: c.paymentRemarks,
       reference: c.externalReference?.rawValue ?? null,
-      ruleVersion: c.ruleVersion,
+      // The rule string carries the rate ("…/3%@25"): private with it.
+      ruleVersion: saleCommissionPrivate(c.type) ? null : c.ruleVersion,
       isCurrent: c.isCurrent,
       closedReason: c.closedReason,
       // AC-03 — the stored MD approval, so the screen shows who approved a

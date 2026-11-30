@@ -21,6 +21,7 @@ import {
 } from "@/lib/services/payment-verification-service";
 import { markCommissionPaid, requestCommissionPaidEarly } from "@/lib/services/commission-service";
 import { listProjectCommission, payWorksheetCommission, saveCommissionPayout } from "@/lib/services/worksheet-commission-service";
+import { runReport } from "@/lib/services/report-service";
 
 assertCheckDatabase();
 if (!/@(127\.0\.0\.1|localhost)[:/]/.test(process.env.DATABASE_URL ?? "")) throw new Error("Local trial database only.");
@@ -370,7 +371,7 @@ async function main() {
   const heldDirect = (await booking(held)).commissions.find((c) => c.type === "DIRECT")!;
   assert.equal(heldDirect.eligibility, "ON_HOLD");
   await saveCommissionPayout({ ...md, recordId: heldDirect.id, amount: "10000" });
-  await assert.rejects(payWorksheetCommission({ ...md, idempotencyKey: key(), recordId: heldDirect.id, paidOn: new Date(), reference: ref(), early: false, reason: "" }));
+  await assert.rejects(payWorksheetCommission({ ...md, idempotencyKey: key(), recordId: heldDirect.id, amount: "10000", paidOn: new Date(), reference: ref(), early: false, reason: "" }));
   assert.equal((await db.commissionRecord.findUniqueOrThrow({ where: { id: heldDirect.id } })).payment, "NOT_PAID");
   const eligible = await db.person.create({
     data: { fullName: `${TAG} Eligible Member`, primaryMobile: "9100000899", aadhaarCipher: encryptSensitive("291000008990"), aadhaarLastFour: "8990", aadhaarStatus: "AVAILABLE" },
@@ -406,21 +407,23 @@ async function main() {
   // one place to pay
   await assert.rejects(markCommissionPaid({ ...md, idempotencyKey: key(), recordId: direct.id, early: false, paidOn: new Date(), reference: ref(), remarks: "" }), /payment worksheet/);
   await assert.rejects(requestCommissionPaidEarly({ ...ACCOUNTS, idempotencyKey: key(), recordId: direct.id, reason: "x" }), /payment worksheet/);
-  await assert.rejects(payWorksheetCommission({ ...md, idempotencyKey: key(), recordId: direct.id, paidOn: new Date(), reference: "Rs 50000", early: false, reason: "" }), /rupee amount/);
+  await assert.rejects(payWorksheetCommission({ ...md, idempotencyKey: key(), recordId: direct.id, amount: "50,000.50", paidOn: new Date(), reference: "Rs 50000", early: false, reason: "" }), /rupee amount/);
   const receiptEntry = (await booking(wc)).paymentEntries[0];
   const usedRaw = (await db.externalReference.findUniqueOrThrow({ where: { id: receiptEntry.externalReferenceId } })).rawValue;
-  await assert.rejects(payWorksheetCommission({ ...md, idempotencyKey: key(), recordId: direct.id, paidOn: new Date(), reference: usedRaw, early: false, reason: "" }), /already recorded/);
-  await payWorksheetCommission({ ...md, idempotencyKey: key(), recordId: direct.id, paidOn: new Date(), reference: ref(), early: false, reason: "" });
+  await assert.rejects(payWorksheetCommission({ ...md, idempotencyKey: key(), recordId: direct.id, amount: "50,000.50", paidOn: new Date(), reference: usedRaw, early: false, reason: "" }), /already recorded/);
+  // review: Pay must record the amount on screen, never a different saved one
+  await assert.rejects(payWorksheetCommission({ ...md, idempotencyKey: key(), recordId: direct.id, amount: "45,000", paidOn: new Date(), reference: ref(), early: false, reason: "" }), /Save it before paying/);
+  await payWorksheetCommission({ ...md, idempotencyKey: key(), recordId: direct.id, amount: "50,000.50", paidOn: new Date(), reference: ref(), early: false, reason: "" });
   assert.equal((await row())!.payment, "PAID");
-  await assert.rejects(payWorksheetCommission({ ...md, idempotencyKey: key(), recordId: direct.id, paidOn: new Date(), reference: ref(), early: false, reason: "" }), "second pay refused");
+  await assert.rejects(payWorksheetCommission({ ...md, idempotencyKey: key(), recordId: direct.id, amount: "50,000.50", paidOn: new Date(), reference: ref(), early: false, reason: "" }), "second pay refused");
   await assert.rejects(saveCommissionPayout({ ...md, recordId: direct.id, amount: "1" }), /unpaid/);
   // early: a record below its milestone
   const we = await makeBooking(project.id, eligible.id, 91);
   const pendingDirect = (await booking(we)).commissions.find((c) => c.type === "DIRECT")!;
-  await assert.rejects(payWorksheetCommission({ ...md, idempotencyKey: key(), recordId: pendingDirect.id, paidOn: new Date(), reference: ref(), early: true, reason: "x" }), /Set the commission amount first/);
+  await assert.rejects(payWorksheetCommission({ ...md, idempotencyKey: key(), recordId: pendingDirect.id, amount: "20,000", paidOn: new Date(), reference: ref(), early: true, reason: "x" }), /Set the commission amount first/);
   await saveCommissionPayout({ ...md, recordId: pendingDirect.id, amount: "20000" });
-  await assert.rejects(payWorksheetCommission({ ...md, idempotencyKey: key(), recordId: pendingDirect.id, paidOn: new Date(), reference: ref(), early: true, reason: " " }), /reason/i);
-  await payWorksheetCommission({ ...md, idempotencyKey: key(), recordId: pendingDirect.id, paidOn: new Date(), reference: ref(), early: true, reason: "Member needed it before the milestone" });
+  await assert.rejects(payWorksheetCommission({ ...md, idempotencyKey: key(), recordId: pendingDirect.id, amount: "20,000", paidOn: new Date(), reference: ref(), early: true, reason: " " }), /reason/i);
+  await payWorksheetCommission({ ...md, idempotencyKey: key(), recordId: pendingDirect.id, amount: "20,000", paidOn: new Date(), reference: ref(), early: true, reason: "Member needed it before the milestone" });
   assert.equal((await db.commissionRecord.findUniqueOrThrow({ where: { id: pendingDirect.id } })).payment, "PAID_EARLY");
   // amount follows the slot
   const ws = await makeBooking(project.id, eligible.id, 92);
@@ -430,6 +433,13 @@ async function main() {
   await db.commissionRecord.update({ where: { id: slotFirst.id }, data: { isCurrent: false } });
   const successor = await db.commissionRecord.create({ data: { ...copy, isCurrent: true, externalReferenceId: null, supersededById: null } });
   assert.equal((await listProjectCommission(project.id)).find((r) => r.recordId === successor.id)!.amount, "30000.00");
+  // review: the COMMISSION report carries no sale-commission rate, not even inside the frozen rule
+  const saleReportRows = (await runReport("COMMISSION", { projectId: project.id })).filter((r) => r.type === "DIRECT" || r.type === "LOYALTY");
+  assert.ok(saleReportRows.length > 0);
+  for (const r of saleReportRows) {
+    assert.equal(r.percent, null);
+    assert.equal(r.frozenRule, null);
+  }
 
   // --- no monetary column on anything this feature added
   const columns = await db.$queryRaw<{ column_name: string }[]>`
