@@ -16,6 +16,8 @@ import { decideBookingRequest, submitBookingRequest } from "@/lib/services/booki
 import { decideChangePlot, submitChangePlot } from "@/lib/services/change-plot-service";
 import { confirmPaymentReceived } from "@/lib/services/payment-service";
 import { runPaymentReceivedReminder } from "@/lib/jobs";
+import { enterBankDetails } from "@/lib/services/bank-service";
+import { updateMemberRera } from "@/lib/services/network-service";
 
 assertCheckDatabase();
 if (process.env.PERCENTAGE_PAYMENT_TRIAL_ENABLED !== "true") throw new Error("Set PERCENTAGE_PAYMENT_TRIAL_ENABLED=true: this seed is for the local trial only.");
@@ -246,6 +248,37 @@ async function main() {
       payments: [{ percent: "25", on: "2026-09-05", ref: "TRIAL-UTR-117-01" }],
     });
     console.log(`116 → ${h.bookingNumber} (0%) and 117 → ${i.bookingNumber} (25%): plot total not entered yet.`);
+  }
+
+  // Commission to try in the worksheet (owner, 30 Nov 2026): the Member's bank and RERA are
+  // entered as on the screens, so her commission past its milestone is Ready to pay.
+  if (!(await db.bankDetail.findFirst({ where: { personId: memberPersonId, status: "VERIFIED" } }))) {
+    // Saving bank details verifies them (the owner removed the separate Accounts step).
+    const person = await db.person.findUniqueOrThrow({ where: { id: memberPersonId }, select: { fullName: true } });
+    await enterBankDetails({
+      idempotencyKey: key(),
+      actorRef: CRM,
+      actorRole: "CRM",
+      personId: memberPersonId,
+      accountHolder: person.fullName,
+      bankName: "Trial Bank (fictional)",
+      branchName: "Jaipur Main",
+      accountNumber: "000111222333",
+      ifsc: "HDFC0001234",
+    });
+    console.log(`${member.memberId} bank details saved (verified).`);
+  }
+  if (member.reraStatus !== "REGISTERED") {
+    await updateMemberRera({
+      idempotencyKey: key(),
+      actorRef: MD,
+      actorRole: "MD",
+      memberProfileId: member.id,
+      status: "REGISTERED",
+      reraNumber: "RAJ/AG/TRIAL/0217",
+      expiryDate: ist("2027-12-31"),
+    });
+    console.log(`${member.memberId} RERA registered: her commission past its milestone is Ready in the worksheet.`);
   }
 
   // Stored follow-up lines follow today's rule (owner review: the oldest late
