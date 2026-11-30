@@ -25,9 +25,13 @@ import {
 import {
   approveVerifiedPaymentAction,
   loadCalculatorBookingsAction,
+  loadProjectCommissionAction,
+  payCommissionAction,
   reversePaymentAction,
+  saveCommissionPayoutAction,
   savePlotTokensAction,
   type CalculatorBookingView,
+  type WorksheetCommission,
 } from "./actions";
 
 type BookingOption = {
@@ -51,6 +55,19 @@ type Prepared = ReturnType<typeof prepareReceipts>[number];
 const COLUMNS = ["Plot", "Amount (₹)", "Pts", "Date", "Reference No.", "Record"];
 const NEW_PLOT_COLUMNS = ["Plot", "Plot total (₹)", "S.F.", "Plot Pts", "Date", "Save"];
 const emptySetup = () => ({ total: "", sf: "", date: istDay(new Date()), message: "" });
+const COMMISSION_COLUMNS = ["Plot", "Kisko", "Status", "Commission (₹)", "Paid on", "Reference No.", "Pay"];
+type Payout = { amount: string; paidOn: string; reference: string; reason: string; message: string };
+const emptyPayout = (): Payout => ({ amount: "", paidOn: istDay(new Date()), reference: "", reason: "", message: "" });
+const words = (v: string) => v.charAt(0) + v.slice(1).toLowerCase().replaceAll("_", " ");
+
+function commissionStatus(c: WorksheetCommission) {
+  if (c.payment === "PAID") return `Paid ${c.paidOn ? formatIst(c.paidOn) : ""}`;
+  if (c.payment === "PAID_EARLY") return `Paid early ${c.paidOn ? formatIst(c.paidOn) : ""}`;
+  if (c.payment === "ACCOUNTS_ADJUSTMENT_REQUIRED") return "Adjustment needed";
+  if (c.eligibility === "READY") return "Ready";
+  if (c.eligibility === "ON_HOLD") return `On hold: ${words(c.holdReason ?? "HOLD")}`;
+  return `Waiting: ${c.milestonePercent}% paid`;
+}
 const CELL = "border-r px-3 py-1 align-middle last:border-r-0 focus-within:bg-secondary/40";
 
 export default function PaymentCalculatorClient({ role, actorName, staffAccountId, bookings, initialBookingId, expiresAt }: {
@@ -63,6 +80,10 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
   const [sf, setSf] = React.useState("");
   // New plot price, per booking: its own total and its own S.F., apart from the receipts' S.F.
   const [setups, setSetups] = React.useState<Record<string, ReturnType<typeof emptySetup>>>({});
+  // Worksheet commission (owner, 30 Nov 2026): one rupee total per line, paid once.
+  const [commission, setCommission] = React.useState<WorksheetCommission[]>([]);
+  const [payouts, setPayouts] = React.useState<Record<string, Payout>>({});
+  const payKeys = React.useRef(new Map<string, { payload: string; key: string }>());
   const [drafts, setDrafts] = React.useState(() => initialBooking ? [emptyReceipt(1, initialBooking.projectId, initialBooking.id)] : []);
   const [views, setViews] = React.useState<Record<string, CalculatorBookingView>>({});
   const [active, setActive] = React.useState(1);
@@ -113,7 +134,8 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
 
   React.useEffect(() => {
     function clear() {
-      setViews({}); setDrafts([]); setNotice(""); setSf(""); setSetups({});
+      setViews({}); setDrafts([]); setNotice(""); setSf(""); setSetups({}); setCommission([]); setPayouts({});
+      payKeys.current.clear();
       loads.current.clear(); keys.current.clear();
     }
     function expire() {
@@ -156,8 +178,53 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
     setActive(id);
     setNotice("");
   }
+  async function loadCommission(project: string) {
+    setCommission(await loadProjectCommissionAction(project).catch(() => []));
+  }
+  function payoutOf(c: WorksheetCommission): Payout {
+    return payouts[c.recordId] ?? { ...emptyPayout(), amount: c.amount ? formatRupeeTyping(c.amount) : "" };
+  }
+  function editPayout(c: WorksheetCommission, patch: Partial<Payout>) {
+    setPayouts((all) => ({ ...all, [c.recordId]: { ...(all[c.recordId] ?? payoutOf(c)), message: "", ...patch } }));
+  }
+  async function saveCommission(c: WorksheetCommission) {
+    if (writing.current) return;
+    writing.current = true;
+    setBusy(true);
+    try {
+      const result = await saveCommissionPayoutAction(c.recordId, payoutOf(c).amount);
+      if (result.ok) setNotice(result.message);
+      else editPayout(c, { message: result.error });
+      await loadCommission(projectId);
+    } catch { editPayout(c, { message: "Could not confirm the save. Reload the worksheet to check." }); }
+    finally { setBusy(false); writing.current = false; }
+  }
+  async function payCommission(c: WorksheetCommission, early: boolean) {
+    if (writing.current) return;
+    const payout = payoutOf(c);
+    const input = { recordId: c.recordId, paidOn: payout.paidOn, reference: payout.reference.trim(), early, reason: early ? payout.reason.trim() : "" };
+    const payload = JSON.stringify(input);
+    let attempt = payKeys.current.get(c.recordId);
+    if (!attempt || attempt.payload !== payload) {
+      attempt = { payload, key: crypto.randomUUID() };
+      payKeys.current.set(c.recordId, attempt);
+    }
+    writing.current = true;
+    setBusy(true);
+    try {
+      const result = await payCommissionAction(input, attempt.key);
+      if (result.ok) {
+        payKeys.current.delete(c.recordId);
+        setPayouts((all) => { const next = { ...all }; delete next[c.recordId]; return next; });
+        setNotice(result.message);
+      } else editPayout(c, { message: result.error });
+      await loadCommission(projectId);
+    } catch { editPayout(c, { message: "Could not confirm the payment. Reload the worksheet to check." }); }
+    finally { setBusy(false); writing.current = false; }
+  }
   function selectProject(id: string) {
     setProjectId(id);
+    void loadCommission(id);
     setNotice("");
     const first = drafts.find((row) => row.projectId === id);
     if (first) { setActive(first.id); return; }
@@ -358,6 +425,61 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
                 </tr>
                 {problem && <tr><td colSpan={NEW_PLOT_COLUMNS.length} className="border-b px-3 py-1.5 text-xs text-destructive" role="status">
                   Plot {plot.plot} · {problem}
+                </td></tr>}
+              </React.Fragment>;
+            })}</tbody>
+          </table>
+        </div>}
+        {/* Sale commission: MD sets one rupee total per line (no S.F.) and pays it once. */}
+        {projectId && !!commission.length && <div className="max-w-full overflow-x-auto rounded-lg border bg-card">
+          <table className="w-full min-w-[60rem] table-fixed border-collapse text-left text-sm tabular-nums">
+            <caption className="border-b px-3 py-2 text-left text-sm font-medium">Commission</caption>
+            <colgroup>
+              <col className="w-[8%]" />
+              <col className="w-[19%]" />
+              <col className="w-[16%]" />
+              <col className="w-[22%]" />
+              <col className="w-[13%]" />
+              <col className="w-[13%]" />
+              <col className="w-[9%]" />
+            </colgroup>
+            <thead className="bg-secondary/60 text-xs">
+              <tr>{COMMISSION_COLUMNS.map((title) => <th key={title} scope="col" className="whitespace-nowrap border-b border-r px-3 py-2 font-medium last:border-r-0">{title}</th>)}</tr>
+            </thead>
+            <tbody>{commission.map((c) => {
+              const payout = payoutOf(c);
+              const open = c.payment === "NOT_PAID";
+              const payable = open && (c.eligibility === "READY" || c.eligibility === "MILESTONE_PENDING");
+              const early = c.eligibility !== "READY";
+              const ready = payable && !!c.amount && !!payout.paidOn && payout.paidOn <= istDay(new Date()) && !!payout.reference.trim()
+                && (!early || !!payout.reason.trim());
+              return <React.Fragment key={c.recordId}>
+                <tr className="border-b">
+                  <td className={CELL}><strong>{c.plot}</strong></td>
+                  <td className={CELL}><span className="block break-words">{c.beneficiary} · {c.type === "DIRECT" ? "Direct" : "Loyalty"}</span></td>
+                  <td className={CELL}>{commissionStatus(c)}</td>
+                  <td className={CELL}>{open ? <div className="flex items-center gap-1">
+                    <Input aria-label={`Commission for plot ${c.plot}, ${c.beneficiary}`} className="h-9 max-w-32" inputMode="decimal" autoComplete="off"
+                      placeholder="Not set" disabled={busy} value={payout.amount} onChange={(e) => editPayout(c, { amount: formatRupeeTyping(e.target.value) })} />
+                    <Button size="sm" variant="outline" disabled={busy || !payout.amount} onClick={() => saveCommission(c)}>Save</Button>
+                  </div> : c.amount ? `₹${formatRupeeTyping(c.amount)}` : "—"}</td>
+                  <td className={CELL}>{payable ? <Input aria-label={`Commission paid on, plot ${c.plot}`} className="h-9 max-w-36" type="date"
+                    disabled={busy} value={payout.paidOn} max={istDay(new Date())} onChange={(e) => editPayout(c, { paidOn: e.target.value })} />
+                    : c.paidOn ? formatIst(c.paidOn) : "—"}</td>
+                  <td className={CELL}>{payable ? <Input aria-label={`Commission reference, plot ${c.plot}`} className="h-9" maxLength={60} autoComplete="off"
+                    disabled={busy} value={payout.reference} onChange={(e) => editPayout(c, { reference: e.target.value })} />
+                    : <span className="block break-all">{c.reference ?? "—"}</span>}</td>
+                  <td className={`${CELL} text-center`}>{payable && <Button size="sm" disabled={busy || !ready}
+                    onClick={() => payCommission(c, early)}>{early ? "Pay early" : "Pay"}</Button>}</td>
+                </tr>
+                {payable && early && <tr><td colSpan={COMMISSION_COLUMNS.length} className="border-b px-3 py-1.5 text-xs">
+                  <label className="inline-flex items-center gap-2">Reason to pay early
+                    <Input className="h-8 w-80 max-w-full" maxLength={200} autoComplete="off" disabled={busy} value={payout.reason}
+                      onChange={(e) => editPayout(c, { reason: e.target.value })} />
+                  </label>
+                </td></tr>}
+                {payout.message && <tr><td colSpan={COMMISSION_COLUMNS.length} className="border-b px-3 py-1.5 text-xs text-destructive" role="status">
+                  Plot {c.plot} · {payout.message}
                 </td></tr>}
               </React.Fragment>;
             })}</tbody>
