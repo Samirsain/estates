@@ -66,7 +66,7 @@ function commissionStatus(c: WorksheetCommission) {
   if (c.payment === "ACCOUNTS_ADJUSTMENT_REQUIRED") return "Adjustment needed";
   if (c.eligibility === "READY") return "Ready";
   if (c.eligibility === "ON_HOLD") return `On hold: ${words(c.holdReason ?? "HOLD")}`;
-  return `Waiting: ${c.milestonePercent}% paid`;
+  return `Waiting for ${c.milestonePercent}% paid`;
 }
 const CELL = "border-r px-3 py-1 align-middle last:border-r-0 focus-within:bg-secondary/40";
 
