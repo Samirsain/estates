@@ -3,12 +3,11 @@
 // MD worksheet. Private amounts are used only for the in-browser calculation.
 
 import React from "react";
-import { ChevronDown, X } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { emptyReceipt, pointsForAmount, prepareReceipts, type ReceiptDraft } from "./receipt-queue";
-import { PasswordInput } from "@/components/ui/password-input";
 import type { StaffRole } from "@/lib/security/permissions";
 import { formatIst, istDay } from "@/lib/tasks";
 import {
@@ -73,7 +72,6 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
   const counter = React.useRef(1);
   const writing = React.useRef(false);
   const pendingFocus = React.useRef<number | null>(null);
-  const addButton = React.useRef<HTMLButtonElement>(null);
   const table = React.useRef<HTMLTableElement>(null);
   const keys = React.useRef(new Map<number, { payload: string; key: string }>());
   const loads = React.useRef(new Map<string, number>());
@@ -182,23 +180,6 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
     setActive(id);
     void load(bookingId);
   }
-  function removeRow(id: number) {
-    if (writing.current) return;
-    const index = projectDrafts.findIndex((row) => row.id === id);
-    if (index < 0) return;
-    const rest = projectDrafts.filter((row) => row.id !== id);
-    const next = rest[index] ?? rest[index - 1];
-    setDrafts((all) => all.filter((row) => row.id !== id));
-    keys.current.delete(id);
-    setNotice(projectDrafts[index].saved ? "Row removed from the worksheet. The payment is in payment history." : "Row removed.");
-    if (next) {
-      setActive(next.id);
-      pendingFocus.current = next.id;
-    } else {
-      addButton.current?.focus();
-    }
-  }
-
   async function record(list: Prepared[]) {
     if (writing.current || !list.length || list.some((r) => !r.ready)) return;
     writing.current = true;
@@ -277,7 +258,7 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
       <div className="w-full min-w-0 space-y-4 print:hidden">
         <header className="flex items-center justify-between gap-3">
           <h1 className="text-2xl font-semibold tracking-tight">Payment worksheet</h1>
-          <Button ref={addButton} disabled={busy || !projectId} onClick={() => appendRow(projectId, selected?.bookingId)}>Add row</Button>
+          <Button disabled={busy || !projectId} onClick={() => appendRow(projectId, selected?.bookingId)}>Add row</Button>
         </header>
         <div className="flex flex-wrap items-end gap-x-5 gap-y-2">
           <label className="grid min-w-0 max-w-full gap-1 text-sm font-medium">Project
@@ -291,7 +272,7 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
               <input type="checkbox" className="accent-primary" checked={useFormula} disabled={busy || !projectId} onChange={(e) => setUseFormula(e.target.checked)} />
               S.F.
             </label>
-            {useFormula && <div className="w-44"><PasswordInput aria-label="S.F. formula" visibilityLabel="S.F." autoComplete="off"
+            {useFormula && <div className="w-44"><Input aria-label="S.F. formula" autoComplete="off"
               maxLength={160} disabled={busy} value={sf} onChange={(e) => setSf(e.target.value)} /></div>}
           </div>
         </div>
@@ -319,22 +300,15 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
                       <PlotPicker bookings={projectBookings} busy={busy} choose={(id) => selectPlot(draft.id, id)} />}
                   </td>
                   <td data-sheet-cell className={CELL}>{!draft.saved && <div className="max-w-36">
-                    <PasswordInput aria-label="Amount" visibilityLabel="amount" className="h-9" inputMode="decimal" autoComplete="off" value={draft.amount}
+                    <Input aria-label="Amount" className="h-9" inputMode="decimal" autoComplete="off" value={draft.amount}
                       disabled={locked} onChange={(e) => change(draft.id, { amount: formatRupeeTyping(e.target.value) })} />
                   </div>}</td>
                   <td data-sheet-cell className={CELL}><output className="block break-all">{row.points || "—"}</output></td>
                   <td data-sheet-cell className={CELL}><Input aria-label="Receipt date" className="h-9 max-w-36" type="date" disabled={locked} value={draft.date} max={istDay(new Date())} onChange={(e) => change(draft.id, { date: e.target.value })} /></td>
                   <td data-sheet-cell className={CELL}><Input aria-label="Payment Reference No." className="h-9" maxLength={60} autoComplete="off" disabled={locked}
                     value={draft.reference} onChange={(e) => change(draft.id, { reference: e.target.value })} /></td>
-                  <td data-sheet-cell className={`${CELL} relative`}>
-                    <div className="pr-2">
-                      {draft.saved ? <span className="block py-1 font-medium">Recorded</span> : <Button size="sm" className="px-2.5" disabled={!row.ready || busy} onClick={() => record([row])}>Record</Button>}
-                    </div>
-                    <button type="button" data-remove-row disabled={busy} aria-label={`Remove row ${index + 1}`} title="Remove row"
-                      className="absolute right-0 top-0 grid size-6 place-items-center rounded hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
-                      onClick={(event) => { event.stopPropagation(); removeRow(draft.id); }}>
-                      <X aria-hidden="true" className="size-3.5" />
-                    </button>
+                  <td data-sheet-cell className={`${CELL} text-center`}>
+                    {draft.saved ? <span className="font-medium">Recorded</span> : <Button size="sm" disabled={!row.ready || busy} onClick={() => record([row])}>Record</Button>}
                   </td>
                 </tr>
                 {(row.error || draft.message || reloadErrors[draft.bookingId]) && !draft.saved && <tr><td colSpan={COLUMNS.length} className="border-b px-3 py-1.5 text-xs text-destructive" role="status">
@@ -369,11 +343,11 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
                 <tr className="border-b">
                   <td className={CELL}><PlotLabel plot={plot} /></td>
                   <td className={CELL}><div className="max-w-36">
-                    <PasswordInput aria-label={`Plot total for plot ${plot.plot}`} visibilityLabel="plot total" className="h-9" inputMode="decimal" autoComplete="off"
+                    <Input aria-label={`Plot total for plot ${plot.plot}`} className="h-9" inputMode="decimal" autoComplete="off"
                       disabled={busy} value={setup.total} onChange={(e) => editSetup(plot.id, { total: formatRupeeTyping(e.target.value) })} />
                   </div></td>
                   <td className={CELL}><div className="max-w-36">
-                    <PasswordInput aria-label={`S.F. for plot ${plot.plot}`} visibilityLabel="S.F." className="h-9" autoComplete="off" maxLength={160}
+                    <Input aria-label={`S.F. for plot ${plot.plot}`} className="h-9" autoComplete="off" maxLength={160}
                       disabled={busy} value={setup.sf} onChange={(e) => editSetup(plot.id, { sf: e.target.value })} />
                   </div></td>
                   <td className={CELL}><output className="block break-all">{points ?? "—"}</output></td>
@@ -474,7 +448,7 @@ function moveAcrossSheet(event: React.KeyboardEvent<HTMLTableRowElement>) {
   const cells = Array.from(event.currentTarget.querySelectorAll<HTMLElement>("[data-sheet-cell]"));
   const step = forward ? 1 : -1;
   for (let i = cells.indexOf(cell) + step; i >= 0 && i < cells.length; i += step) {
-    const field = cells[i].querySelector<HTMLElement>("summary, input:not(:disabled):not([readonly]), select:not(:disabled), button:not(:disabled):not([aria-pressed]):not([data-remove-row])");
+    const field = cells[i].querySelector<HTMLElement>("summary, input:not(:disabled):not([readonly]), select:not(:disabled), button:not(:disabled):not([aria-pressed])");
     if (field) {
       event.preventDefault();
       field.focus();
