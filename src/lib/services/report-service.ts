@@ -9,6 +9,7 @@ import { Prisma } from "@prisma/client";
 import { db, inWaves } from "@/lib/db";
 import { BUYING_CAP_PERCENT } from "@/lib/domain/acquisition";
 import { maskExportRow } from "@/lib/domain/completion";
+import { saleCommissionPrivate } from "@/lib/domain/payment-percent";
 import { blocked } from "./command";
 import { maskMobile } from "@/lib/security/identity";
 import { REPORT_TAKES_DATES } from "@/lib/report-filters";
@@ -157,7 +158,7 @@ export async function runReport(
         type: c.type,
         projectSettingsVersion: c.booking?.commissionVersion ? `V${c.booking.commissionVersion.version}` : null,
         frozenRule: c.ruleVersion,
-        percent: c.percent.toFixed(2),
+        percent: saleCommissionPrivate(c.type) ? null : c.percent.toFixed(2),
         milestonePercent: c.milestonePercent.toFixed(2),
         eligibility: c.eligibility,
         holdReason: c.holdReason,
@@ -198,7 +199,7 @@ export async function runReport(
           project: r.booking?.project.name ?? null,
           plotNumber: r.booking?.plot.plotNumber ?? null,
           projectSettingsVersion: r.booking?.commissionVersion ? `V${r.booking.commissionVersion.version}` : null,
-          percent: r.percent.toFixed(2),
+          percent: saleCommissionPrivate(r.type) ? null : r.percent.toFixed(2),
           qualified: r.qualifiedAt !== null,
           eligibility: r.eligibility,
           holdReason: r.holdReason,

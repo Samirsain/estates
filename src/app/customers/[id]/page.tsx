@@ -21,6 +21,7 @@ import {
 } from "@/lib/domain/commission";
 import { adjustmentsWaiting } from "@/lib/services/recovery-service";
 import { PayoutCell } from "@/app/members/[id]/payout-button";
+import { saleCommissionPrivate } from "@/lib/domain/payment-percent";
 import { validateFinalBuyers } from "@/lib/domain/completion";
 import { formatIst, formatIstDateTime } from "@/lib/tasks";
 import { auditHistory, mergeHistory, newestFirst, type HistoryItem } from "@/lib/profile-history";
@@ -782,7 +783,7 @@ export default async function CustomerDetailPage({
                         {c.type !== "LOYALTY" && <span className={SUB}>{words(c.type)} commission</span>}
                       </td>
                       <td className={`${CTD} font-medium tabular-nums`}>
-                        {c.percent.toFixed(2)}%
+                        {saleCommissionPrivate(c.type) ? "Set by MD" : `${c.percent.toFixed(2)}%`}
                       </td>
                       <td className={CTD}>
                         {eligibilityLabel(c.eligibility)}
@@ -800,13 +801,13 @@ export default async function CustomerDetailPage({
                         <PayoutCell
                           payment={c.payment}
                           paidOn={c.paidOn}
-                          step={payoutStep(c, actor.role, canPayCommission)}
+                          step={saleCommissionPrivate(c.type) ? null : payoutStep(c, actor.role, canPayCommission)}
                           awaitingMd={!!c.earlyRequestedAt && !c.earlyApprovedAt}
                           recordId={c.id}
                           buying={!!c.acquisitionId}
                           recovery={recoveryStep(c, adjusting.has(c.id))}
                           canRecover={actor.role === "ACCOUNTS"}
-                          label={`${c.type === "LOYALTY" ? "Loyalty Points" : words(c.type)} ${c.percent.toFixed(2)}% · ${
+                          label={`${c.type === "LOYALTY" ? "Loyalty Points" : words(c.type)} ${saleCommissionPrivate(c.type) ? "Set by MD" : `${c.percent.toFixed(2)}%`} · ${
                             (c.booking ? (c.booking.bookingNumber ?? "Booking Request") : "")
                           }`}
                         />

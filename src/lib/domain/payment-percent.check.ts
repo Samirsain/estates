@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { worksheetPoints } from "./worksheet-formula.ts";
 import {
   allocateUnits,
+  saleCommissionPrivate,
   convertPayment,
   duePct,
   paidPct,
@@ -300,4 +301,17 @@ assert.equal(duePct(toUnits("0.00000001")), "0.01%", "a sliver still owed never 
   assert.equal(fromUnits(toUnits("33.3333") + legacy.deltaUnits), "43.33333333");
 }
 
-console.log("payment-percent.check: conversion, allocation, instalment share, opening balance, due-state, text-guard and request-shape cases pass.");
+// --- owner 30 Nov 2026: with the trial on, staff see sale commission's status only
+{
+  const flag = process.env.PERCENTAGE_PAYMENT_TRIAL_ENABLED;
+  process.env.PERCENTAGE_PAYMENT_TRIAL_ENABLED = "true";
+  assert.equal(saleCommissionPrivate("DIRECT"), true);
+  assert.equal(saleCommissionPrivate("LOYALTY"), true);
+  assert.equal(saleCommissionPrivate("BUYING"), false);
+  process.env.PERCENTAGE_PAYMENT_TRIAL_ENABLED = "false";
+  assert.equal(saleCommissionPrivate("DIRECT"), false);
+  if (flag === undefined) delete process.env.PERCENTAGE_PAYMENT_TRIAL_ENABLED;
+  else process.env.PERCENTAGE_PAYMENT_TRIAL_ENABLED = flag;
+}
+
+console.log("payment-percent.check: conversion, allocation, instalment share, opening balance, due-state, text-guard, request-shape and private-commission cases pass.");

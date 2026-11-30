@@ -50,7 +50,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import ShowMore from "./show-more";
-import { shownPaid } from "@/lib/domain/payment-percent";
+import { saleCommissionPrivate, shownPaid } from "@/lib/domain/payment-percent";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -696,7 +696,7 @@ export default async function MemberDetailPage({
           <span className="font-medium text-foreground">{words(c.type)}</span>{" "}
         </>
       )}
-      <span className="font-semibold tabular-nums text-foreground">{c.percent.toFixed(2)}%</span>
+      <span className="font-semibold tabular-nums text-foreground">{saleCommissionPrivate(c.type) ? "Set by MD" : `${c.percent.toFixed(2)}%`}</span>
       <span className="text-muted-foreground"> at {c.milestonePercent.toFixed(0)}% paid</span>
       <span className="block">
         {eligibilityLabel(c.eligibility)}
@@ -825,11 +825,11 @@ export default async function MemberDetailPage({
                     key={c.id}
                     payment={c.payment}
                     paidOn={c.paidOn}
-                    step={payoutStep(c, actor.role, canPayCommission)}
+                    step={saleCommissionPrivate(c.type) ? null : payoutStep(c, actor.role, canPayCommission)}
                     awaitingMd={!!c.earlyRequestedAt && !c.earlyApprovedAt}
                     recordId={c.id}
                     buying={!!c.acquisition}
-                    label={`${words(c.type)} ${c.percent.toFixed(2)}% · ${d.ref} · ${d.plotNumber}`}
+                    label={`${words(c.type)} ${saleCommissionPrivate(c.type) ? "Set by MD" : `${c.percent.toFixed(2)}%`} · ${d.ref} · ${d.plotNumber}`}
                     recovery={recoveryStep(c, adjusting.has(c.id))}
                     canRecover={actor.role === "ACCOUNTS"}
                     fix={fixFor(c)}

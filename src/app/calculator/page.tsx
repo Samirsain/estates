@@ -32,6 +32,7 @@ import { maskMobile } from "@/lib/security/identity";
 import { plcRules } from "@/lib/services/plc-service";
 import { DIRECT_MILESTONE, FULL_MILESTONE } from "@/lib/domain/commission";
 import { termsOf } from "@/lib/services/commission-service";
+import { saleCommissionPrivate } from "@/lib/domain/payment-percent";
 import CalculatorClient, {
   type CalcCommissionTypeView,
   type CalcDealRecordView,
@@ -210,6 +211,8 @@ export default async function CalculatorPage({
     const booking = record.booking;
     if (!booking) continue; // Buying Commission hangs off an Acquisition.
     if (booking.plcSnapshot) frozenPlc.set(booking.plotId, booking.plcSnapshot.totalPercent.toFixed(4));
+    // Trial (owner, 30 Nov 2026): MD sets sale commission in rupees in the worksheet; no % reaches staff.
+    if (saleCommissionPrivate(record.type)) continue;
     const person = record.beneficiaryPerson;
     const list = dealByPlot.get(booking.plotId) ?? [];
     list.push({

@@ -220,6 +220,8 @@ function MaybeMore({ count, children }: { count: number; children: React.ReactNo
 
 /** DIRECT, INVITE_OVERRIDE — read as words, not as constants. */
 const humanise = (v: string) => v.charAt(0) + v.slice(1).toLowerCase().replaceAll("_", " ");
+/** Trial: a sale commission's rate is private (null) — MD sets it in rupees in the worksheet. */
+const rateOf = (c: { percent: string | null }) => (c.percent === null ? "Set by MD" : `${c.percent}%`);
 
 /**
  * DESIGN §4.2 wording, with one change the owner asked for: everything that is
@@ -2087,7 +2089,7 @@ function BookingDetailPanel({
                       </td>
                       {/* The rate carries its unit: "3.00" beside a milestone
                           percentage read as two halves of one number. */}
-                      <td className="tabular-nums">{c.percent}%</td>
+                      <td className="tabular-nums">{rateOf(c)}</td>
                       <td className="tabular-nums">{c.milestonePercent}%</td>
                       <td>
                         <Badge
@@ -2166,7 +2168,7 @@ function BookingDetailPanel({
                                 kind: "BEFORE_RECOVERY_APPROVE",
                                 row,
                                 recordId: c.id,
-                                label: `${c.type} ${c.percent}% to ${c.beneficiary}`,
+                                label: `${c.type} ${rateOf(c)} to ${c.beneficiary}`,
                               })
                             }
                           >
@@ -2185,7 +2187,7 @@ function BookingDetailPanel({
                                   kind: "ADJUSTMENT_CLOSE",
                                   row,
                                   recordId: c.id,
-                                  label: `${c.type} ${c.percent}% to ${c.beneficiary}`,
+                                  label: `${c.type} ${rateOf(c)} to ${c.beneficiary}`,
                                 })
                               }
                             >
@@ -2198,7 +2200,7 @@ function BookingDetailPanel({
                                   kind: "RECOVERY_OPEN",
                                   row,
                                   recordId: c.id,
-                                  label: `${c.type} ${c.percent}% to ${c.beneficiary}`,
+                                  label: `${c.type} ${rateOf(c)} to ${c.beneficiary}`,
                                 })
                               }
                             >
@@ -2242,7 +2244,7 @@ function BookingDetailPanel({
                                   row,
                                   recoveryId: owed.id,
                                   recordId: c.id,
-                                  label: `${c.type} ${c.percent}% to ${c.beneficiary} against ${owed.recoveryNo}`,
+                                  label: `${c.type} ${rateOf(c)} to ${c.beneficiary} against ${owed.recoveryNo}`,
                                 });
                               }}
                             >
@@ -2253,6 +2255,7 @@ function BookingDetailPanel({
                             record; MD approves or rejects it; only then does
                             Accounts see a Paid Early button. */}
                         {c.isCurrent &&
+                          c.percent !== null &&
                           c.payment === "NOT_PAID" &&
                           c.eligibility !== "READY" &&
                           // Only a milestone (or Recovery Review) wait can be paid early.
@@ -2268,7 +2271,7 @@ function BookingDetailPanel({
                                   kind: "COMMISSION_EARLY_REQUEST",
                                   row,
                                   recordId: c.id,
-                                  label: `${c.type} ${c.percent}% to ${c.beneficiary}`,
+                                  label: `${c.type} ${rateOf(c)} to ${c.beneficiary}`,
                                 })
                               }
                             >
@@ -2276,6 +2279,7 @@ function BookingDetailPanel({
                             </Button>
                           )}
                         {c.isCurrent &&
+                          c.percent !== null &&
                           c.payment === "NOT_PAID" &&
                           c.earlyRequestedAt &&
                           !c.earlyApprovedAt &&
@@ -2289,7 +2293,7 @@ function BookingDetailPanel({
                                     kind: "COMMISSION_EARLY_REJECT",
                                     row,
                                     recordId: c.id,
-                                    label: `${c.type} ${c.percent}% to ${c.beneficiary}`,
+                                    label: `${c.type} ${rateOf(c)} to ${c.beneficiary}`,
                                   })
                                 }
                               >
@@ -2302,7 +2306,7 @@ function BookingDetailPanel({
                                     kind: "COMMISSION_EARLY_APPROVE",
                                     row,
                                     recordId: c.id,
-                                    label: `${c.type} ${c.percent}% to ${c.beneficiary}`,
+                                    label: `${c.type} ${rateOf(c)} to ${c.beneficiary}`,
                                   })
                                 }
                               >
@@ -2311,6 +2315,8 @@ function BookingDetailPanel({
                             </span>
                           )}
                         {c.isCurrent &&
+                          // Trial: a private sale commission (no %) is paid only in the MD worksheet.
+                          c.percent !== null &&
                           permissions.processCommission &&
                           c.payment === "NOT_PAID" &&
                           // The server's rule: Ready pays; an early-payable wait pays
@@ -2327,7 +2333,7 @@ function BookingDetailPanel({
                                   kind: "COMMISSION_PAY",
                                   row,
                                   recordId: c.id,
-                                  label: `${c.type} ${c.percent}% to ${c.beneficiary}`,
+                                  label: `${c.type} ${rateOf(c)} to ${c.beneficiary}`,
                                   early: c.eligibility !== "READY",
                                 })
                               }

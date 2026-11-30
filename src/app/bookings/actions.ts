@@ -34,7 +34,7 @@ import {
   type BookingPartyInput,
 } from "@/lib/services/booking-service";
 import { db } from "@/lib/db";
-import { PAYMENT_DECISION_REASONS, paymentTrialEnabled, privateReceiptEvent, shownReceiptEventReason } from "@/lib/domain/payment-percent";
+import { PAYMENT_DECISION_REASONS, paymentTrialEnabled, privateReceiptEvent, saleCommissionPrivate, shownReceiptEventReason } from "@/lib/domain/payment-percent";
 import { decideCancellation } from "@/lib/services/cancellation-service";
 import {
   decidePaymentApproval,
@@ -1192,7 +1192,8 @@ export async function loadBookingDetail(bookingId: string) {
       beneficiary: c.beneficiaryPerson.fullName,
       beneficiaryPersonId: c.beneficiaryPersonId,
       beneficiaryRole: c.beneficiaryRole,
-      percent: c.percent.toFixed(2),
+      // Trial: MD sets sale commission in rupees in the worksheet; staff see its status only.
+      percent: saleCommissionPrivate(c.type) ? null : c.percent.toFixed(2),
       milestonePercent: c.milestonePercent.toFixed(0),
       eligibility: c.eligibility,
       holdReason: c.holdReason,
