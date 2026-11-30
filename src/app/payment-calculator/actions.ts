@@ -59,8 +59,14 @@ export async function savePlotTokensAction(bookingId: string, plotId: string, to
   });
 }
 
-export async function loadCalculatorBookingAction(bookingId: string) {
+/** One call for many rows: the worksheet fills a whole project's pending plots at once. */
+export async function loadCalculatorBookingsAction(bookingIds: string[]) {
   await mdOnly();
+  if (!Array.isArray(bookingIds) || bookingIds.some((id) => typeof id !== "string")) return [];
+  return Promise.all(bookingIds.map(bookingView));
+}
+
+async function bookingView(bookingId: string) {
   const booking = await db.booking.findUnique({
     where: { id: bookingId },
     select: {
@@ -135,7 +141,7 @@ export async function loadCalculatorBookingAction(bookingId: string) {
   };
 }
 
-export type CalculatorBookingView = NonNullable<Awaited<ReturnType<typeof loadCalculatorBookingAction>>>;
+export type CalculatorBookingView = NonNullable<Awaited<ReturnType<typeof bookingView>>>;
 
 /**
  * Approve a verified payment as a percentage. Strict allowlist (readApproval):

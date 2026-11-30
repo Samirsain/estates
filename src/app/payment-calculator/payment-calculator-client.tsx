@@ -25,7 +25,7 @@ import {
 } from "@/lib/domain/payment-percent";
 import {
   approveVerifiedPaymentAction,
-  loadCalculatorBookingAction,
+  loadCalculatorBookingsAction,
   rejectPaymentClaimAction,
   reversePaymentAction,
   savePlotTokensAction,
@@ -87,20 +87,21 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
   const selected = projectDrafts.find((row) => row.id === active);
   const view = selected && views[selected.bookingId];
 
-  const load = React.useCallback(async (id: string) => {
-    const version = (loads.current.get(id) ?? 0) + 1;
-    loads.current.set(id, version);
-    try {
-      const result = await loadCalculatorBookingAction(id);
-      if (version !== loads.current.get(id)) return;
-      if (!result) throw new Error();
-      setViews((all) => ({ ...all, [id]: result }));
-      setReloadErrors((all) => ({ ...all, [id]: "" }));
-    } catch {
-      if (version !== loads.current.get(id)) return;
-      setViews((all) => { const next = { ...all }; delete next[id]; return next; });
-      setReloadErrors((all) => ({ ...all, [id]: "Booking could not be loaded." }));
-    }
+  const load = React.useCallback(async (...ids: string[]) => {
+    const versions = ids.map((id) => {
+      const version = (loads.current.get(id) ?? 0) + 1;
+      loads.current.set(id, version);
+      return version;
+    });
+    const results = await loadCalculatorBookingsAction(ids).catch(() => null);
+    // A newer load of the same booking wins; this one only fills the rest.
+    const found = ids.flatMap((id, i) => versions[i] === loads.current.get(id) ? [[id, results?.[i] ?? null] as const] : []);
+    setViews((all) => {
+      const next = { ...all };
+      for (const [id, result] of found) if (result) next[id] = result; else delete next[id];
+      return next;
+    });
+    setReloadErrors((all) => ({ ...all, ...Object.fromEntries(found.map(([id, result]) => [id, result ? "" : "Booking could not be loaded."])) }));
   }, []);
 
   React.useEffect(() => {
@@ -136,9 +137,12 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
   React.useEffect(() => {
     if (pendingFocus.current === null) return;
     const row = table.current?.querySelector<HTMLTableRowElement>(`[data-row="${pendingFocus.current}"]`);
-    (row?.querySelector<HTMLElement>("summary") ?? row)?.focus();
+    // A row with its plot set focuses Amount, which unlocks once the booking has loaded.
+    const target = row?.querySelector<HTMLElement>("summary, input:not(:disabled)") ?? (row?.tabIndex === 0 ? row : null);
+    if (!target) return;
+    target.focus();
     pendingFocus.current = null;
-  }, [drafts]);
+  }, [drafts, views]);
 
   function change(id: number, patch: Partial<ReceiptDraft>) {
     setDrafts((all) => all.map((row) => row.id === id ? { ...row, message: "", ...patch } : row));
@@ -156,8 +160,20 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
     setNotice("");
     setRejecting(null);
     const first = drafts.find((row) => row.projectId === id);
-    if (first) setActive(first.id);
-    else appendRow(id);
+    if (first) { setActive(first.id); return; }
+    // First open: one row per booked plot with payment still pending, in plot order.
+    const pending = bookings.filter((b) => b.projectId === id && b.status === "booked")
+      .sort((a, b) => a.plot.localeCompare(b.plot, undefined, { numeric: true }));
+    if (!pending.length) {
+      appendRow(id);
+      setNotice("No booked plots with payment pending in this project.");
+      return;
+    }
+    const rows = pending.map((b) => ({ ...emptyReceipt(++counter.current, id, b.id), reference: newReference() }));
+    setDrafts((all) => [...all, ...rows]);
+    setActive(rows[0].id);
+    pendingFocus.current = rows[0].id;
+    void load(...pending.map((b) => b.id));
   }
   function selectPlot(id: number, bookingId: string) {
     change(id, { ...emptyReceipt(id, projectId, bookingId), reference: newReference() });
@@ -213,7 +229,7 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
         change(draft.id, { saved: true, amount: "", recordedPoints: points, plotValue: "", message: result.message });
         keys.current.delete(draft.id);
       }
-      await Promise.all([...new Set(list.map((row) => row.draft.bookingId))].map(load));
+      await load(...new Set(list.map((row) => row.draft.bookingId)));
       if (saved) setNotice(`${saved} payment${saved === 1 ? "" : "s"} recorded.${saved < list.length ? " Remaining rows are still open." : ""}`);
     } finally {
       writing.current = false;
@@ -296,8 +312,8 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
               return <React.Fragment key={draft.id}>
                 <tr data-row={draft.id} aria-label={`Receipt row ${index + 1}`} tabIndex={draft.saved ? 0 : undefined} className="border-b" onClick={() => setActive(draft.id)} onFocus={() => setActive(draft.id)} onKeyDown={moveAcrossSheet}>
                   <td data-sheet-cell className={CELL}>
-                    {draft.saved ? plot && <PlotLabel plot={plot} /> :
-                      <PlotPicker bookings={projectBookings} selected={plot} busy={busy} choose={(id) => selectPlot(draft.id, id)} />}
+                    {draft.bookingId ? plot && <PlotLabel plot={plot} /> :
+                      <PlotPicker bookings={projectBookings} busy={busy} choose={(id) => selectPlot(draft.id, id)} />}
                   </td>
                   <td data-sheet-cell className={CELL}>{!draft.saved && <div className="max-w-36">
                     <PasswordInput aria-label="Amount" visibilityLabel="amount" className="h-9" inputMode="decimal" autoComplete="off" value={draft.amount}
@@ -401,14 +417,12 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
   );
 }
 
+// The Project is already chosen above the sheet, so a plot shows only its own number and type.
 function PlotLabel({ plot }: { plot: BookingOption }) {
-  return <span className="block">
-    <span className="block break-words"><strong>{plot.plot}</strong> {plot.plotType}</span>
-    <span className="block break-words text-xs font-normal">{plot.project}</span>
-  </span>;
+  return <span className="block break-words"><strong>{plot.plot}</strong> {plot.plotType}</span>;
 }
 
-function PlotPicker({ bookings, selected, busy, choose }: { bookings: BookingOption[]; selected?: BookingOption; busy: boolean; choose: (id: string) => void }) {
+function PlotPicker({ bookings, busy, choose }: { bookings: BookingOption[]; busy: boolean; choose: (id: string) => void }) {
   const [query, setQuery] = React.useState("");
   const picker = React.useRef<HTMLDetailsElement>(null);
   const matches = bookings.filter((b) => `${b.plot} ${b.plotType} ${b.project} ${b.customer} ${b.customerId ?? ""}`.toLowerCase().includes(query.trim().toLowerCase()));
@@ -416,7 +430,7 @@ function PlotPicker({ bookings, selected, busy, choose }: { bookings: BookingOpt
   for (const plot of bookings) counts.set(plot.plot, (counts.get(plot.plot) ?? 0) + 1);
   return <details ref={picker} className="group">
     <summary className="flex min-h-9 cursor-pointer list-none items-center justify-between gap-2 rounded-md px-2 text-sm hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary [&::-webkit-details-marker]:hidden">
-      {selected ? <PlotLabel plot={selected} /> : "Select plot"}
+      Select plot
       <ChevronDown aria-hidden="true" className="size-4 shrink-0 group-open:rotate-180" />
     </summary>
     <Input aria-label="Search plots" type="search" placeholder="Plot or customer" value={query} onChange={(e) => setQuery(e.target.value)} />
