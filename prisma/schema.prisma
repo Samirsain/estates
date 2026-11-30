@@ -1284,6 +1284,7 @@ model Booking {
   completions            BookingCompletion[]
   verificationRequests   PaymentVerificationRequest[]
   calculatorBasis        CalculatorPriceBasis?
+  commissionPayouts      CommissionPayoutBasis[]
 
   @@index([status])
   @@index([primaryPersonId, status])
@@ -1296,6 +1297,20 @@ model CalculatorPriceBasis {
   bookingId   String  @id
   booking     Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
   tokenCipher String
+}
+
+/// MD worksheet only (owner, 30 Nov 2026) — one encrypted rupee payout per sale-commission slot.
+/// Keyed by the slot, not the record, so a corrected beneficiary's new record keeps the amount.
+model CommissionPayoutBasis {
+  bookingId       String
+  booking         Booking         @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  type            CommissionType
+  beneficiaryRole BeneficiaryRole
+  payoutCipher    String
+  setByRef        String
+  setAt           DateTime        @default(now())
+
+  @@id([bookingId, type, beneficiaryRole])
 }
 
 /// PRD §9.1 — the immutable submission snapshot. While Waiting for Booking

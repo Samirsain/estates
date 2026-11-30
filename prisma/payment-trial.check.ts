@@ -361,7 +361,7 @@ async function main() {
   // --- no monetary column on anything this feature added
   const columns = await db.$queryRaw<{ column_name: string }[]>`
     SELECT column_name FROM information_schema.columns
-    WHERE table_name IN ('PaymentVerificationRequest', 'CalculatorPriceBasis') OR (table_name = 'Task' AND column_name = 'promisedOn')`;
+    WHERE table_name IN ('PaymentVerificationRequest', 'CalculatorPriceBasis', 'CommissionPayoutBasis') OR (table_name = 'Task' AND column_name = 'promisedOn')`;
   assert.ok(columns.length > 0);
   for (const { column_name } of columns) assert.ok(!/price|amount|rupee|value|rate|paise|inr/i.test(column_name), column_name);
 
