@@ -56,7 +56,7 @@ export default async function PaymentCalculatorPage({
       bookings={bookings.map((b) => ({
         id: b.id,
         projectId: b.projectId,
-        project: `${b.project.projectCode} ${b.project.name}`,
+        project: `${b.project.projectCode} · ${b.project.name}`,
         plot: b.plot.plotNumber,
         plotType: b.plot.plotType.toLowerCase().replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase()),
         status: b.status.toLowerCase().replaceAll("_", " "),

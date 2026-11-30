@@ -336,17 +336,11 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
           </div>
         </div>
         {projectId && <div className="max-w-full overflow-x-auto rounded-lg border bg-card">
-          <table ref={table} aria-label="Payment entries" className="w-full min-w-[52rem] table-fixed border-collapse text-left text-sm tabular-nums">
-            <colgroup>
-              <col className="w-[18%]" />
-              <col className="w-[18%]" />
-              <col className="w-[10%]" />
-              <col className="w-[18%]" />
-              <col className="w-[22%]" />
-              <col className="w-[14%]" />
-            </colgroup>
+          <table ref={table} aria-label="Payment entries" className={SHEET}>
+            <caption className="border-b px-3 py-2 text-left text-sm font-medium">Payments</caption>
+            <SheetColumns />
             <thead className="bg-secondary/60 text-xs">
-              <tr>{COLUMNS.map((title) => <th key={title} scope="col" className="whitespace-nowrap border-b border-r px-3 py-2 font-medium last:border-r-0">{title}</th>)}</tr>
+              <tr>{COLUMNS.map((title) => <th key={title} scope="col" className="whitespace-nowrap border-b border-r px-3 py-2 font-medium last:border-r-0 last:text-center">{title}</th>)}</tr>
             </thead>
             <tbody>{!projectDrafts.length && <tr><td colSpan={COLUMNS.length} className="px-3 py-4 text-sm text-muted-foreground">Use Add row to enter a receipt.</td></tr>}{prepared.map((row, index) => {
               const { draft, view: booking } = row;
@@ -380,18 +374,11 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
         </div>}
         {/* Plots with no saved price yet: entered once, each with its own S.F. Empty S.F. = the total itself. */}
         {!!newPlots.length && <div className="max-w-full overflow-x-auto rounded-lg border bg-card">
-          <table className="w-full min-w-[52rem] table-fixed border-collapse text-left text-sm tabular-nums">
+          <table className={SHEET}>
             <caption className="border-b px-3 py-2 text-left text-sm font-medium">New plot price (one time)</caption>
-            <colgroup>
-              <col className="w-[18%]" />
-              <col className="w-[20%]" />
-              <col className="w-[20%]" />
-              <col className="w-[12%]" />
-              <col className="w-[18%]" />
-              <col className="w-[12%]" />
-            </colgroup>
+            <SheetColumns />
             <thead className="bg-secondary/60 text-xs">
-              <tr>{NEW_PLOT_COLUMNS.map((title) => <th key={title} scope="col" className="whitespace-nowrap border-b border-r px-3 py-2 font-medium last:border-r-0">{title}</th>)}</tr>
+              <tr>{NEW_PLOT_COLUMNS.map((title) => <th key={title} scope="col" className="whitespace-nowrap border-b border-r px-3 py-2 font-medium last:border-r-0 last:text-center">{title}</th>)}</tr>
             </thead>
             <tbody>{newPlots.map((plot) => {
               const setup = setups[plot.id] ?? emptySetup();
@@ -412,7 +399,7 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
                   <td className={CELL}><output className="block break-all">{points ?? "—"}</output></td>
                   <td className={CELL}><Input aria-label={`Price date for plot ${plot.plot}`} className="h-9 max-w-36" type="date" disabled={busy}
                     value={setup.date} max={istDay(new Date())} onChange={(e) => editSetup(plot.id, { date: e.target.value })} /></td>
-                  <td className={CELL}><Button size="sm" className="px-2.5" aria-label={`Save plot ${plot.plot} price`} disabled={busy || !points || !!problem}
+                  <td className={`${CELL} text-center`}><Button size="sm" aria-label={`Save plot ${plot.plot} price`} disabled={busy || !points || !!problem}
                     onClick={() => points && saveSetup(views[plot.id], points, setup.date)}>Save</Button></td>
                 </tr>
                 {problem && <tr><td colSpan={NEW_PLOT_COLUMNS.length} className="border-b px-3 py-1.5 text-xs text-destructive" role="status">
@@ -425,18 +412,11 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
         {/* Sale commission (owner, 30 Nov 2026): only lines that are Ready and unpaid. The MD sets
             one rupee total per line (no S.F.) and pays it once; a paid line leaves the table. */}
         {projectId && <div className="max-w-full overflow-x-auto rounded-lg border bg-card">
-          <table className="w-full min-w-[56rem] table-fixed border-collapse text-left text-sm tabular-nums">
+          <table className={SHEET}>
             <caption className="border-b px-3 py-2 text-left text-sm font-medium">Commission</caption>
-            <colgroup>
-              <col className="w-[16%]" />
-              <col className="w-[22%]" />
-              <col className="w-[22%]" />
-              <col className="w-[14%]" />
-              <col className="w-[16%]" />
-              <col className="w-[10%]" />
-            </colgroup>
+            <SheetColumns />
             <thead className="bg-secondary/60 text-xs">
-              <tr>{COMMISSION_COLUMNS.map((title) => <th key={title} scope="col" className="whitespace-nowrap border-b border-r px-3 py-2 font-medium last:border-r-0">{title}</th>)}</tr>
+              <tr>{COMMISSION_COLUMNS.map((title) => <th key={title} scope="col" className="whitespace-nowrap border-b border-r px-3 py-2 font-medium last:border-r-0 last:text-center">{title}</th>)}</tr>
             </thead>
             <tbody>{!dueCommission.length && <tr><td colSpan={COMMISSION_COLUMNS.length} className="px-3 py-4 text-sm text-muted-foreground">
               No commission is ready to pay in this project.
@@ -446,10 +426,7 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
               return <React.Fragment key={c.recordId}>
                 <tr className="border-b">
                   {/* Which plot and who: number and type over the project; ID and name over the commission kind. */}
-                  <td className={CELL}>
-                    <span className="block break-words"><strong>{c.plot}</strong> {typeLabel(c.plotType)}</span>
-                    <span className="block break-words text-xs text-muted-foreground">{c.project}</span>
-                  </td>
+                  <td className={CELL}><PlotLabel plot={{ plot: c.plot, plotType: typeLabel(c.plotType), project: c.project }} /></td>
                   <td className={CELL}>
                     <span className="block break-words"><strong>{c.beneficiaryRef ?? "—"}</strong> {c.beneficiary}</span>
                     <span className="block text-xs text-muted-foreground">{c.type === "DIRECT" ? "Direct" : "Loyalty"}</span>
@@ -510,8 +487,25 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
 }
 
 // The Project is already chosen above the sheet, so a plot shows only its own number and type.
-function PlotLabel({ plot }: { plot: BookingOption }) {
-  return <span className="block break-words"><strong>{plot.plot}</strong> {plot.plotType}</span>;
+// One plot format in all three tables: number and type over the project's CODE · Name.
+function PlotLabel({ plot }: { plot: Pick<BookingOption, "plot" | "plotType" | "project"> }) {
+  return <span className="block">
+    <span className="block break-words"><strong>{plot.plot}</strong> {plot.plotType}</span>
+    <span className="block break-words text-xs text-muted-foreground">{plot.project}</span>
+  </span>;
+}
+
+// Payments, New plot price and Commission share one grid, so their columns line up.
+const SHEET = "w-full min-w-[60rem] table-fixed border-collapse text-left text-sm tabular-nums";
+function SheetColumns() {
+  return <colgroup>
+    <col className="w-[16%]" />
+    <col className="w-[19%]" />
+    <col className="w-[19%]" />
+    <col className="w-[14%]" />
+    <col className="w-[20%]" />
+    <col className="w-[12%]" />
+  </colgroup>;
 }
 
 function PlotPicker({ bookings, busy, choose }: { bookings: BookingOption[]; busy: boolean; choose: (id: string) => void }) {
