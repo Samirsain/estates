@@ -55,19 +55,9 @@ type Prepared = ReturnType<typeof prepareReceipts>[number];
 const COLUMNS = ["Plot", "Amount (₹)", "Pts", "Date", "Reference No.", "Record"];
 const NEW_PLOT_COLUMNS = ["Plot", "Plot total (₹)", "S.F.", "Plot Pts", "Date", "Save"];
 const emptySetup = () => ({ total: "", sf: "", date: istDay(new Date()), message: "" });
-const COMMISSION_COLUMNS = ["Plot", "Paid to", "Status", "Commission (₹)", "Paid on", "Reference No.", "Pay"];
-type Payout = { amount: string; paidOn: string; reference: string; reason: string; message: string };
-const emptyPayout = (): Payout => ({ amount: "", paidOn: istDay(new Date()), reference: "", reason: "", message: "" });
-const words = (v: string) => v.charAt(0) + v.slice(1).toLowerCase().replaceAll("_", " ");
-
-function commissionStatus(c: WorksheetCommission) {
-  if (c.payment === "PAID") return `Paid ${c.paidOn ? formatIst(c.paidOn) : ""}`;
-  if (c.payment === "PAID_EARLY") return `Paid early ${c.paidOn ? formatIst(c.paidOn) : ""}`;
-  if (c.payment === "ACCOUNTS_ADJUSTMENT_REQUIRED") return "Adjustment needed";
-  if (c.eligibility === "READY") return "Ready";
-  if (c.eligibility === "ON_HOLD") return `On hold: ${words(c.holdReason ?? "HOLD")}`;
-  return `Waiting for ${c.milestonePercent}% paid`;
-}
+const COMMISSION_COLUMNS = ["Plot", "Paid to", "Commission (₹)", "Paid on", "Reference No.", "Pay"];
+type Payout = { amount: string; paidOn: string; reference: string; message: string };
+const emptyPayout = (): Payout => ({ amount: "", paidOn: istDay(new Date()), reference: "", message: "" });
 const CELL = "border-r px-3 py-1 align-middle last:border-r-0 focus-within:bg-secondary/40";
 
 export default function PaymentCalculatorClient({ role, actorName, staffAccountId, bookings, initialBookingId, expiresAt }: {
@@ -103,6 +93,7 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
   const projectDrafts = drafts.filter((draft) => draft.projectId === projectId);
   const formula = useFormula ? sf.trim() : null;
   const prepared = prepareReceipts(projectDrafts, views, formula);
+  const dueCommission = commission.filter((c) => c.payment === "NOT_PAID" && c.eligibility === "READY");
   const newPlots = projectBookings.filter((b) => {
     const v = views[b.id];
     return v && !v.tokens && v.status === "BOOKED" && v.activeProcess === "NONE";
@@ -199,10 +190,10 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
     } catch { editPayout(c, { message: "Could not confirm the save. Reload the worksheet to check." }); }
     finally { setBusy(false); writing.current = false; }
   }
-  async function payCommission(c: WorksheetCommission, early: boolean) {
+  async function payCommission(c: WorksheetCommission) {
     if (writing.current) return;
     const payout = payoutOf(c);
-    const input = { recordId: c.recordId, amount: payout.amount, paidOn: payout.paidOn, reference: payout.reference.trim(), early, reason: early ? payout.reason.trim() : "" };
+    const input = { recordId: c.recordId, amount: payout.amount, paidOn: payout.paidOn, reference: payout.reference.trim(), early: false, reason: "" };
     const payload = JSON.stringify(input);
     let attempt = payKeys.current.get(c.recordId);
     if (!attempt || attempt.payload !== payload) {
@@ -430,54 +421,42 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
             })}</tbody>
           </table>
         </div>}
-        {/* Sale commission: MD sets one rupee total per line (no S.F.) and pays it once. */}
-        {projectId && !!commission.length && <div className="max-w-full overflow-x-auto rounded-lg border bg-card">
-          <table className="w-full min-w-[60rem] table-fixed border-collapse text-left text-sm tabular-nums">
+        {/* Sale commission (owner, 30 Nov 2026): only lines that are Ready and unpaid. The MD sets
+            one rupee total per line (no S.F.) and pays it once; a paid line leaves the table. */}
+        {projectId && <div className="max-w-full overflow-x-auto rounded-lg border bg-card">
+          <table className="w-full min-w-[52rem] table-fixed border-collapse text-left text-sm tabular-nums">
             <caption className="border-b px-3 py-2 text-left text-sm font-medium">Commission</caption>
             <colgroup>
               <col className="w-[8%]" />
-              <col className="w-[19%]" />
+              <col className="w-[24%]" />
+              <col className="w-[24%]" />
               <col className="w-[16%]" />
-              <col className="w-[22%]" />
-              <col className="w-[13%]" />
-              <col className="w-[13%]" />
-              <col className="w-[9%]" />
+              <col className="w-[18%]" />
+              <col className="w-[10%]" />
             </colgroup>
             <thead className="bg-secondary/60 text-xs">
               <tr>{COMMISSION_COLUMNS.map((title) => <th key={title} scope="col" className="whitespace-nowrap border-b border-r px-3 py-2 font-medium last:border-r-0">{title}</th>)}</tr>
             </thead>
-            <tbody>{commission.map((c) => {
+            <tbody>{!dueCommission.length && <tr><td colSpan={COMMISSION_COLUMNS.length} className="px-3 py-4 text-sm text-muted-foreground">
+              No commission is ready to pay in this project.
+            </td></tr>}{dueCommission.map((c) => {
               const payout = payoutOf(c);
-              const open = c.payment === "NOT_PAID";
-              const payable = open && (c.eligibility === "READY" || c.eligibility === "MILESTONE_PENDING");
-              const early = c.eligibility !== "READY";
-              const ready = payable && !!c.amount && !!payout.paidOn && payout.paidOn <= istDay(new Date()) && !!payout.reference.trim()
-                && (!early || !!payout.reason.trim());
+              const ready = !!c.amount && !!payout.paidOn && payout.paidOn <= istDay(new Date()) && !!payout.reference.trim();
               return <React.Fragment key={c.recordId}>
                 <tr className="border-b">
                   <td className={CELL}><strong>{c.plot}</strong></td>
                   <td className={CELL}><span className="block break-words">{c.beneficiary} · {c.type === "DIRECT" ? "Direct" : "Loyalty"}</span></td>
-                  <td className={CELL}>{commissionStatus(c)}</td>
-                  <td className={CELL}>{open ? <div className="flex items-center gap-1">
+                  <td className={CELL}><div className="flex items-center gap-1">
                     <Input aria-label={`Commission for plot ${c.plot}, ${c.beneficiary}`} className="h-9 max-w-32" inputMode="decimal" autoComplete="off"
                       placeholder="Not set" disabled={busy} value={payout.amount} onChange={(e) => editPayout(c, { amount: formatRupeeTyping(e.target.value) })} />
                     <Button size="sm" variant="outline" disabled={busy || !payout.amount} onClick={() => saveCommission(c)}>Save</Button>
-                  </div> : c.amount ? `₹${formatRupeeTyping(c.amount)}` : "—"}</td>
-                  <td className={CELL}>{payable ? <Input aria-label={`Commission paid on, plot ${c.plot}`} className="h-9 max-w-36" type="date"
-                    disabled={busy} value={payout.paidOn} max={istDay(new Date())} onChange={(e) => editPayout(c, { paidOn: e.target.value })} />
-                    : "—"}</td>
-                  <td className={CELL}>{payable ? <Input aria-label={`Commission reference, plot ${c.plot}`} className="h-9" maxLength={60} autoComplete="off"
-                    disabled={busy} value={payout.reference} onChange={(e) => editPayout(c, { reference: e.target.value })} />
-                    : <span className="block break-all">{c.reference ?? "—"}</span>}</td>
-                  <td className={`${CELL} text-center`}>{payable && <Button size="sm" disabled={busy || !ready}
-                    onClick={() => payCommission(c, early)}>{early ? "Pay early" : "Pay"}</Button>}</td>
+                  </div></td>
+                  <td className={CELL}><Input aria-label={`Commission paid on, plot ${c.plot}`} className="h-9 max-w-36" type="date"
+                    disabled={busy} value={payout.paidOn} max={istDay(new Date())} onChange={(e) => editPayout(c, { paidOn: e.target.value })} /></td>
+                  <td className={CELL}><Input aria-label={`Commission reference, plot ${c.plot}`} className="h-9" maxLength={60} autoComplete="off"
+                    disabled={busy} value={payout.reference} onChange={(e) => editPayout(c, { reference: e.target.value })} /></td>
+                  <td className={`${CELL} text-center`}><Button size="sm" disabled={busy || !ready} onClick={() => payCommission(c)}>Pay</Button></td>
                 </tr>
-                {payable && early && <tr><td colSpan={COMMISSION_COLUMNS.length} className="border-b px-3 py-1.5 text-xs">
-                  <label className="inline-flex items-center gap-2">Reason to pay early
-                    <Input className="h-8 w-80 max-w-full" maxLength={200} autoComplete="off" disabled={busy} value={payout.reason}
-                      onChange={(e) => editPayout(c, { reason: e.target.value })} />
-                  </label>
-                </td></tr>}
                 {payout.message && <tr><td colSpan={COMMISSION_COLUMNS.length} className="border-b px-3 py-1.5 text-xs text-destructive" role="status">
                   Plot {c.plot} · {payout.message}
                 </td></tr>}
