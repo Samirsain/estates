@@ -184,7 +184,6 @@ export type MemberView = { personId: string; memberId: string; fullName: string 
 type Permissions = {
   /** Confidential payment trial (revised brief §4.1). */
   paymentTrial: boolean;
-  requestVerification: boolean;
   submit: boolean;
   decide: boolean;
   cancel: boolean;
@@ -804,10 +803,6 @@ export default function BookingsClient({
             people={people}
             permissions={permissions}
             onAction={setDialog}
-            onPaymentChange={async () => {
-              setDetail(await loadBookingDetail(focusRow.id));
-              router.refresh();
-            }}
           />
         </div>
       ) : (
@@ -1682,14 +1677,12 @@ function BookingDetailPanel({
   people,
   permissions,
   onAction,
-  onPaymentChange,
 }: {
   row: BookingRowView;
   detail: BookingDetail | null;
   people: PersonView[];
   permissions: Permissions;
   onAction: (d: Dialog) => void;
-  onPaymentChange?: () => Promise<void>;
 }) {
   if (!detail || detail.id !== row.id) {
     return (
@@ -1939,8 +1932,6 @@ function BookingDetailPanel({
           status={row.status}
           received={row.paymentReceivedPercent}
           detail={detail}
-          canRequest={permissions.requestVerification}
-          onChanged={onPaymentChange ?? (async () => {})}
         />
       ) : (
       <div className="grid gap-4 lg:grid-cols-2">

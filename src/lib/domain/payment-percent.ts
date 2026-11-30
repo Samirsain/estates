@@ -288,7 +288,6 @@ export function nextAction(args: {
   status: string;
   summary: PaymentSummary;
   hasPlan: boolean;
-  claimsWaiting: number;
   promisedOn?: string | null;
   today: string;
 }): NextAction {
@@ -300,9 +299,6 @@ export function nextAction(args: {
   }
   if (args.status !== "BOOKED") return { tone: "done", text: "Nothing to collect — this booking is not active." };
   if (!args.hasPlan || !cur) return { tone: "normal", text: "No payment plan yet — ask MD to set it up." };
-  if (args.claimsWaiting > 0) {
-    return { tone: "wait", text: "The customer says they paid. Wait — MD is checking it with the bank." };
-  }
   if (summary.overdue > 0n) {
     if (args.promisedOn && args.promisedOn >= args.today) {
       return { tone: "normal", text: `Customer promised to pay by ${day(args.promisedOn)}. Call again on that day if nothing comes.` };
@@ -365,13 +361,16 @@ export type ApprovalInput = {
   bookingId: string;
   percent: string;
   paidOn: string;
+  /** Owner 30 Nov 2026 — the old Confirm Payment Received details: bank reference, remark, third-party payer. */
   reference: string;
+  remark: string;
+  payerName: string;
+  payerReference: string;
   expectedReceived: string;
-  requestId: string | null;
   idempotencyKey: string;
 };
 
-const APPROVAL_FIELDS = ["plotId", "bookingId", "percent", "paidOn", "reference", "expectedReceived", "requestId", "idempotencyKey"];
+const APPROVAL_FIELDS = ["plotId", "bookingId", "percent", "paidOn", "reference", "remark", "payerName", "payerReference", "expectedReceived", "idempotencyKey"];
 
 /**
  * Revised brief §8 — the only shape an approval may take. Any other field (a
@@ -390,8 +389,10 @@ export function readApproval(input: unknown): { ok: true; value: ApprovalInput }
     percent: text("percent"),
     paidOn: text("paidOn"),
     reference: text("reference"),
+    remark: text("remark"),
+    payerName: text("payerName"),
+    payerReference: text("payerReference"),
     expectedReceived: text("expectedReceived"),
-    requestId: text("requestId") || null,
     idempotencyKey: text("idempotencyKey"),
   };
   try {
@@ -407,6 +408,12 @@ export function readApproval(input: unknown): { ok: true; value: ApprovalInput }
   if (!/^[0-9a-f-]{36}$/i.test(value.idempotencyKey)) return { ok: false, error: "Nothing was saved: start the approval again." };
   if (!value.plotId) return { ok: false, error: "Reopen the booking and select the plot again." };
   if (!value.bookingId) return { ok: false, error: "Nothing was saved: choose the Booking again." };
+  if (!value.reference) return { ok: false, error: "Enter the Payment Reference No." };
+  if (value.payerReference && !value.payerName) return { ok: false, error: "Enter the name of the person who paid." };
+  if ([value.reference, value.remark, value.payerName, value.payerReference].some(monetaryText)) return { ok: false, error: MONETARY_TEXT_REFUSAL };
+  if (value.reference.length > 60 || value.remark.length > 200 || value.payerName.length > 100 || value.payerReference.length > 60) {
+    return { ok: false, error: "Nothing was saved: shorten the reference, remark or payer details." };
+  }
   return { ok: true, value };
 }
 

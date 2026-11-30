@@ -203,11 +203,18 @@ const goodApproval = {
   percent: "6.8",
   paidOn: "2026-11-25",
   reference: "UTR1",
+  remark: "Received by UPI",
+  payerName: "",
+  payerReference: "",
   expectedReceived: "37",
-  requestId: "",
   idempotencyKey: "123e4567-e89b-42d3-a456-426614174000",
 };
 assert.ok(readApproval(goodApproval).ok);
+assert.ok(readApproval({ ...goodApproval, payerName: "Ravi Kumar", payerReference: "UTR998877" }).ok);
+// Owner 30 Nov 2026 — a bank reference is required, a payer reference needs its payer, and no detail may carry an amount.
+for (const bad of [{ reference: "" }, { payerReference: "UTR9" }, { remark: "Rs 5000 by UPI" }, { payerName: "5 lakh" }, { reference: "x".repeat(61) }]) {
+  assert.ok(!readApproval({ ...goodApproval, ...bad }).ok, JSON.stringify(bad));
+}
 for (const extra of [{ dealValue: "50000" }, { amount: "3400" }, { cumulative: "21900" }, { rupees: 1 }, { safetyFactor: 25 }, { divisor: 25 }, { tokens: "20000" }]) {
   const r = readApproval({ ...goodApproval, ...extra });
   assert.ok(!r.ok && !r.error.includes("50000") && !r.error.includes("3400"), JSON.stringify(extra));
@@ -262,9 +269,8 @@ for (const typed of ["5,00,000", "5,00,000.56", "3,400", "0.5"]) assert.ok("pais
 {
   const today = "2026-11-25";
   const s = (received: string[], total: string) => paymentSummary(instalmentRows(plan(received), NOW), total);
-  const base = { status: "BOOKED", hasPlan: true, claimsWaiting: 0, today };
+  const base = { status: "BOOKED", hasPlan: true, today };
   assert.equal(nextAction({ ...base, status: "PAYMENT_COMPLETED", summary: s(["25", "25", "25", "25"], "100") }).tone, "done");
-  assert.match(nextAction({ ...base, claimsWaiting: 1, summary: s(["25", "12", "0", "0"], "37") }).text, /Wait — MD is checking/);
   assert.match(nextAction({ ...base, summary: s(["25", "12", "0", "0"], "37") }).text, /Call the customer — 13% is late/);
   assert.match(nextAction({ ...base, promisedOn: "2026-11-28", summary: s(["25", "12", "0", "0"], "37") }).text, /promised to pay by 28\/11\/2026/);
   assert.equal(nextAction({ ...base, promisedOn: "2026-11-20", summary: s(["25", "12", "0", "0"], "37") }).tone, "urgent", "a broken promise is chased");
@@ -280,7 +286,7 @@ assert.equal(duePct(toUnits("0.00000001")), "0.01%", "a sliver still owed never 
 {
   const s = paymentSummary(instalmentRows(plan(["24.99999999", "0", "0", "0"]), NOW), "24.99999999");
   assert.match(
-    nextAction({ status: "BOOKED", hasPlan: true, claimsWaiting: 0, today: "2026-11-25", summary: s }).text,
+    nextAction({ status: "BOOKED", hasPlan: true, today: "2026-11-25", summary: s }).text,
     /Call the customer — 25.01% is late/,
     "staff text is two places: 0.00000001 of #1 plus 25 of #2"
   );

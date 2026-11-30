@@ -1,4 +1,4 @@
-import { parseRupees, receiptTrackingId, TOTAL_UNITS, toUnits } from "../../lib/domain/payment-percent.ts";
+import { MONETARY_TEXT_REFUSAL, monetaryText, parseRupees, TOTAL_UNITS, toUnits } from "../../lib/domain/payment-percent.ts";
 import { worksheetPoints } from "../../lib/domain/worksheet-formula.ts";
 import { istDay } from "../../lib/tasks.ts";
 import type { CalculatorBookingView } from "./actions";
@@ -9,17 +9,19 @@ export type ReceiptDraft = {
   bookingId: string;
   amount: string;
   date: string;
+  /** Owner 30 Nov 2026 — the old Confirm Payment Received details. */
   reference: string;
-  claimId: string;
-  plotValue: string;
+  remark: string;
+  payerName: string;
+  payerReference: string;
   recordedPoints: string;
   message: string;
   saved: boolean;
 };
 
 export function emptyReceipt(id: number, projectId: string, bookingId = ""): ReceiptDraft {
-  return { id, projectId, bookingId, amount: "", date: istDay(new Date()), reference: "", claimId: "",
-    plotValue: "", recordedPoints: "", message: "", saved: false };
+  return { id, projectId, bookingId, amount: "", date: istDay(new Date()), reference: "", remark: "",
+    payerName: "", payerReference: "", recordedPoints: "", message: "", saved: false };
 }
 
 function pointUnits(points: string) {
@@ -55,13 +57,15 @@ export function prepareReceipts(drafts: ReceiptDraft[], views: Record<string, Ca
           units = numerator / basis;
           if (numerator > available * basis) error = "The payment exceeds the balance left.";
           else if (!units) error = "The payment is too small to record.";
-        }
-        const ref = draft.bookingId + ":" + draft.reference.trim().toLowerCase();
+        } else if (points) error = "Save this plot's price in New plot price first.";
+        // A bank reference is unique across all payments, so one row per reference.
+        const ref = draft.reference.replace(/\s+/g, "").toLowerCase();
         if (!error) {
-          if (!receiptTrackingId(draft.reference.trim())) error = "Enter a valid receipt tracking ID.";
-          else if (seen.has(ref)) error = "This receipt is already in another row.";
-          else if (!draft.date || draft.date > istDay(new Date())) error = "Choose today or an earlier receipt date.";
-          else if (draft.claimId && !view.claims.some((c) => c.id === draft.claimId)) error = "This staff claim is no longer pending.";
+          if (!ref) error = "Enter the Payment Reference No.";
+          else if (seen.has(ref)) error = "This reference is already in another row.";
+          else if (!draft.date || draft.date > istDay(new Date())) error = "Choose today or an earlier payment date.";
+          else if (draft.payerReference.trim() && !draft.payerName.trim()) error = "Enter the name of the person who paid.";
+          else if ([draft.reference, draft.remark, draft.payerName, draft.payerReference].some(monetaryText)) error = MONETARY_TEXT_REFUSAL;
         }
         if (!error && units > 0n) seen.add(ref);
       }

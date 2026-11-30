@@ -68,7 +68,6 @@ export type Action =
   // payment the customer says they made — date, mode, reference, never an
   // amount — and only MD approves its verified percentage, from the
   // browser-only Private Payment Calculator.
-  | "PAYMENT_VERIFICATION_REQUEST"
   | "PAYMENT_CALCULATOR_APPROVE"
   | "SCHEDULE_REVISE"
   | "SCHEDULE_DECIDE"
@@ -112,7 +111,6 @@ const STARTING_PERMISSIONS: Record<Role, readonly Action[]> = {
     "CANCELLATION_DECIDE",
     "ACQUISITION_CANCEL",
     "PAYMENT_CORRECT",
-    "PAYMENT_VERIFICATION_REQUEST",
     "SCHEDULE_DECIDE",
     "PRIMARY_CUSTOMER_CHANGE_APPROVE",
     "COMMISSION_PROCESS",
@@ -131,7 +129,6 @@ const STARTING_PERMISSIONS: Record<Role, readonly Action[]> = {
     "HOLD_REQUEST_REVIEW",
     "BOOKING_REQUEST_SUBMIT",
     "BOOKING_CANCEL_REQUEST",
-    "PAYMENT_VERIFICATION_REQUEST",
     "SCHEDULE_REVISE",
     "BANK_DETAILS_ENTER",
     "OWNERSHIP_SHARE_CHANGE",
@@ -363,7 +360,6 @@ export const ACTION_GROUPS = [
     group: "Money",
     actions: [
       "PAYMENT_CORRECT",
-      "PAYMENT_VERIFICATION_REQUEST",
       "PAYMENT_CALCULATOR_APPROVE",
       "COMMISSION_PROCESS",
       "BANK_DETAILS_ENTER",
@@ -430,7 +426,6 @@ export const ACTION_LABELS: Record<Action, string> = {
   COMPLETION_RECORD: "Mark a plot as handed over",
   DELIVERY_REOPEN: "Reopen a handed-over booking",
   PAYMENT_CORRECT: "Correct a wrong payment entry",
-  PAYMENT_VERIFICATION_REQUEST: "Ask MD to verify a payment the customer says they made (no amounts)",
   PAYMENT_CALCULATOR_APPROVE: "Use the Private Payment Calculator and approve verified payment percentages",
   COMMISSION_PROCESS: "Pay out commission",
   BANK_DETAILS_ENTER: "Enter bank details",

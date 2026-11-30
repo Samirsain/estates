@@ -85,8 +85,6 @@ export type Task = {
   revisions: number;
   /** Payment trial — the day (YYYY-MM-DD) the customer promised to pay. */
   promisedOn?: string;
-  /** Payment trial — a payment claim on this task's Booking is waiting for MD. */
-  waitingForMd?: boolean;
 };
 
 /**
@@ -442,7 +440,7 @@ export function filterTasks(
       case "RANGE":
         return !!range && day >= range.from && day <= range.to;
       case "VERIFY":
-        return t.status === "PENDING" && (t.purpose === "PAYMENT_VERIFICATION" || !!t.waitingForMd);
+        return t.status === "PENDING" && t.purpose === "PAYMENT_VERIFICATION";
     }
   });
 }

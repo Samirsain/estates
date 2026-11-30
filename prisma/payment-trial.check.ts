@@ -79,7 +79,6 @@ async function main() {
     assert.equal(can(role, "PAYMENT_CALCULATOR_APPROVE", ["PAYMENT_CALCULATOR_APPROVE"]), false, role);
   }
   assert.equal(can("MD", "PAYMENT_CALCULATOR_APPROVE", []), true);
-  assert.equal(can("PC", "PAYMENT_VERIFICATION_REQUEST", []), false);
 
   // --- a 4 × 25 Booking under a Member, so a 25% commission milestone exists
   const project = await db.project.create({ data: { projectCode: `${TAG}-P`, name: `${TAG} Project`, type: "RESIDENTIAL", status: "ACTIVE" } });
@@ -142,7 +141,7 @@ async function main() {
   );
 
   await assert.rejects(approve(id, "1", "0", { plotId: "wrong" }), /plot changed/);
-  await assert.rejects(approve(id, "1", "0", { reference: "Rs 90000" }), /tracking ID/);
+  await assert.rejects(approve(id, "1", "0", { reference: "Rs 90000" }), /rupee amount/);
   await assert.rejects(approve(id, "1", "10"), /changed since you opened/);
   // --- 24.9999 never qualifies for the 25% milestone
   await approve(id, "24.9999", "0", { requestId: first.requestId, reference });

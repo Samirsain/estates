@@ -11,11 +11,11 @@ import { db } from "@/lib/db";
 import { actionErrorText } from "@/lib/action-error";
 import { requireStaff } from "@/lib/security/current-actor";
 import { beginCalculatorPasskey, finishCalculatorPasskey, paymentCalculatorAccess } from "@/lib/security/payment-calculator-access";
-import { PAYMENT_DECISION_REASONS, readApproval, shownReceiptTrackingId, validPlotTokens } from "@/lib/domain/payment-percent";
+import { PAYMENT_DECISION_REASONS, readApproval, validPlotTokens } from "@/lib/domain/payment-percent";
 import { decryptSensitive, encryptSensitive } from "@/lib/security/identity";
 import { lockBooking } from "@/lib/services/command";
 import { activeSchedule, reversePaymentReceived } from "@/lib/services/payment-service";
-import { approveVerifiedPayment, rejectPaymentVerification } from "@/lib/services/payment-verification-service";
+import { approveVerifiedPayment } from "@/lib/services/payment-verification-service";
 
 export type CalculatorResult = { ok: true; message: string } | { ok: false; error: string };
 
@@ -89,11 +89,6 @@ async function bookingView(bookingId: string) {
           externalReference: { select: { rawValue: true } },
         },
       },
-      verificationRequests: {
-        where: { status: "PENDING" },
-        orderBy: { requestedAt: "asc" },
-        select: { id: true, claimedPaidOn: true, mode: true, reference: true },
-      },
       scheduleVersions: { where: { status: "PENDING" }, select: { id: true } },
     },
   });
@@ -128,15 +123,9 @@ async function bookingView(bookingId: string) {
       id: e.id,
       percent: e.percent.toFixed(),
       paidOn: e.paidOn.toISOString(),
-      reference: shownReceiptTrackingId(e.externalReference.rawValue, e.id),
+      reference: e.externalReference.rawValue,
       status: e.status,
       oldPlot: !!moved && e.recordedAt < moved.createdAt,
-    })),
-    claims: booking.verificationRequests.map((r) => ({
-      id: r.id,
-      claimedPaidOn: r.claimedPaidOn.toISOString(),
-      mode: r.mode,
-      reference: shownReceiptTrackingId(r.reference, r.id),
     })),
   };
 }
@@ -172,19 +161,6 @@ export async function approveVerifiedPaymentAction(input: unknown): Promise<Calc
         ? `Saved ${rest.percent}% as paid. The booking is now fully paid.`
         : `Saved ${rest.percent}% as paid. ${now}% of the booking is paid now.`,
     };
-  } catch (error) {
-    return { ok: false, error: actionErrorText(error) };
-  }
-}
-
-export async function rejectPaymentClaimAction(requestId: string, reason: string, key: string): Promise<CalculatorResult> {
-  try {
-    const actor = await mdOnly();
-    if (!PAYMENT_DECISION_REASONS.some((item) => item === reason)) return { ok: false, error: "Choose a reason." };
-    await rejectPaymentVerification({ idempotencyKey: key, actorRef: actor.staffAccountId, actorRole: actor.role, requestId, reason });
-    revalidatePath("/bookings");
-    revalidatePath("/dashboard");
-    return { ok: true, message: "Marked as not accepted. The paid % did not change." };
   } catch (error) {
     return { ok: false, error: actionErrorText(error) };
   }

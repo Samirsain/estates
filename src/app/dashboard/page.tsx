@@ -41,15 +41,7 @@ export default async function DashboardPage() {
   // What each task is actually about, in columns rather than in one line of
   // display text (DESIGN §6.2).
   const subjects = await taskSubjects(rows);
-  // Payment trial — Bookings with a payment claim waiting for MD.
   const paymentTrial = paymentTrialEnabled();
-  const claimed = paymentTrial
-    ? new Set(
-        (await db.paymentVerificationRequest.findMany({ where: { status: "PENDING" }, select: { bookingId: true } })).map(
-          (c) => c.bookingId
-        )
-      )
-    : new Set<string>();
 
   const tasks: Task[] = rows.map((row) => ({
     id: row.id,
@@ -79,7 +71,6 @@ export default async function DashboardPage() {
     recurrence: row.recurrence as Recurrence,
     revisions: row.revisions,
     promisedOn: row.promisedOn ? row.promisedOn.toISOString().slice(0, 10) : undefined,
-    waitingForMd: row.purpose === "PAYMENT_FOLLOW_UP" && claimed.has(row.recordId),
   }));
 
   return (

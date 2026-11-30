@@ -217,9 +217,8 @@ export async function loadBookingsProps() {
       recordFinalBuyers: can(actor.role, "FINAL_BUYER_RECORD", actor.extraPermissions),
       recordCompletion: can(actor.role, "COMPLETION_RECORD", actor.extraPermissions),
       reopenDelivered: can(actor.role, "DELIVERY_REOPEN", actor.extraPermissions),
-      // Payment trial (revised brief §4.1, §5): Payment & Instalments and staff claims.
+      // Payment trial (revised brief §4.1, §5): Payment & Instalments.
       paymentTrial: paymentTrialEnabled(),
-      requestVerification: can(actor.role, "PAYMENT_VERIFICATION_REQUEST", actor.extraPermissions),
     },
   };
 }

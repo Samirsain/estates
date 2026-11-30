@@ -1,7 +1,7 @@
 // Confidential payment trial — fictional demo data, LOCAL DATABASE ONLY (revised brief §10).
 //
 // Project A / Plot 108: four instalments of 25%, verified 10% + 15% + 12% =
-// 37%, and one payment claim waiting for MD. Plot 109: a custom
+// 37%. Plot 109: a custom
 // 10/30/30/30 plan with 20% verified, for switching Bookings in the
 // calculator. Plots 110–113 are the audit samples; 114 → 115 is a Change Plot
 // that leaves a carried opening balance. Everything goes through the CRM's own services, as the screens
@@ -15,7 +15,6 @@ import { ensureActiveCommissionVersion } from "./seed-commission.ts";
 import { decideBookingRequest, submitBookingRequest } from "@/lib/services/booking-service";
 import { decideChangePlot, submitChangePlot } from "@/lib/services/change-plot-service";
 import { confirmPaymentReceived } from "@/lib/services/payment-service";
-import { requestPaymentVerification } from "@/lib/services/payment-verification-service";
 import { runPaymentReceivedReminder } from "@/lib/jobs";
 
 assertCheckDatabase();
@@ -96,16 +95,6 @@ const quarterly = (dues: string[]) => dues.map((due) => ({ percent: "25", due })
 /** Project A and its first six sample bookings (BKG0001–0006 on a fresh trial database). */
 async function seedProjectA(memberPersonId: string) {
 
-  // MD's Permissions screen would tick this; the seed ticks it for the demo staff.
-  for (const account of await db.staffAccount.findMany({ where: { role: { in: ["CRM", "ACCOUNTS"] } } })) {
-    if (!account.extraPermissions.includes("PAYMENT_VERIFICATION_REQUEST")) {
-      await db.staffAccount.update({
-        where: { id: account.id },
-        data: { extraPermissions: [...account.extraPermissions, "PAYMENT_VERIFICATION_REQUEST"] },
-      });
-    }
-  }
-
   const project = await db.project.create({
     data: { projectCode: "PROJA", name: "Project A", developer: "Trial Developer (fictional)", location: "Jaipur", type: "RESIDENTIAL", status: "ACTIVE" },
   });
@@ -128,17 +117,6 @@ async function seedProjectA(memberPersonId: string) {
       { percent: "12", on: "2026-10-05", ref: "TRIAL-UTR-108-03" },
     ],
   });
-  await requestPaymentVerification({
-    idempotencyKey: key(),
-    actorRef: CRM,
-    actorRole: "CRM",
-    bookingId: a.bookingId,
-    claimedPaidOn: ist("2026-11-24"),
-    mode: "UPI",
-    reference: "TRIAL-UTR-108-04",
-    note: "Customer shared a UPI screenshot on WhatsApp",
-  });
-
   const b = await book({
     projectId: project.id,
     plot: "109",
@@ -157,7 +135,7 @@ async function seedProjectA(memberPersonId: string) {
   });
 
   // Audit sample bookings (checklist): an advance payment, a fully paid one, a
-  // single 30% entry MD can correct, and an unpaid one with a claim waiting.
+  // single 30% entry MD can correct, and an unpaid one.
   const c = await book({
     projectId: project.id,
     plot: "110",
@@ -193,21 +171,10 @@ async function seedProjectA(memberPersonId: string) {
     schedule: quarterly(["2026-11-25", "2027-02-25", "2027-05-25", "2027-08-25"]),
     payments: [],
   });
-  await requestPaymentVerification({
-    idempotencyKey: key(),
-    actorRef: CRM,
-    actorRole: "CRM",
-    bookingId: f.bookingId,
-    claimedPaidOn: ist("2026-11-25"),
-    mode: "NEFT",
-    reference: "TRIAL-UTR-113-01",
-    note: "Customer says the first instalment went by NEFT",
-  });
-
   console.log(
-    `Project A seeded: 108 → ${a.bookingNumber} (37%, claim waiting); 109 → ${b.bookingNumber} (20%); ` +
+    `Project A seeded: 108 → ${a.bookingNumber} (37%); 109 → ${b.bookingNumber} (20%); ` +
       `110 → ${c.bookingNumber} (60% advance); 111 → ${d.bookingNumber} (100%); 112 → ${e.bookingNumber} (30%, one entry); ` +
-      `113 → ${f.bookingNumber} (0%, claim waiting).`
+      `113 → ${f.bookingNumber} (0%).`
   );
   return project;
 }
@@ -257,6 +224,28 @@ async function main() {
       ],
     });
     console.log(`114 → 115 → ${g.bookingNumber} (27.5% carried at Change Plot, 2.5% late).`);
+  }
+
+  if (!(await db.plot.findFirst({ where: { projectId: project.id, plotNumber: "116" } }))) {
+    // Plots whose total the MD has not entered yet: the worksheet asks for the
+    // plot total once ("Plot total (one time)") before the first receipt.
+    const h = await book({
+      projectId: project.id,
+      plot: "116",
+      buyer: { fullName: "Ishaan Trial Customer", mobile: "9100000116" },
+      memberPersonId,
+      schedule: quarterly(["2026-12-15", "2027-03-15", "2027-06-15", "2027-09-15"]),
+      payments: [],
+    });
+    const i = await book({
+      projectId: project.id,
+      plot: "117",
+      buyer: { fullName: "Anaya Trial Customer", mobile: "9100000117" },
+      memberPersonId,
+      schedule: quarterly(["2026-09-05", "2026-12-05", "2027-03-05", "2027-06-05"]),
+      payments: [{ percent: "25", on: "2026-09-05", ref: "TRIAL-UTR-117-01" }],
+    });
+    console.log(`116 → ${h.bookingNumber} (0%) and 117 → ${i.bookingNumber} (25%): plot total not entered yet.`);
   }
 
   // Stored follow-up lines follow today's rule (owner review: the oldest late

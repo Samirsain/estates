@@ -6,7 +6,7 @@
 // Trip, completion and follow-up rules all apply unchanged.
 
 import { normaliseReference, notFutureDated } from "@/lib/domain/booking";
-import { MONETARY_TEXT_REFUSAL, monetaryText, receiptTrackingId, shownReceiptTrackingId } from "@/lib/domain/payment-percent";
+import { MONETARY_TEXT_REFUSAL, monetaryText, shownReceiptTrackingId } from "@/lib/domain/payment-percent";
 import { blocked, lockBooking, lockKey, runCommand, type Tx } from "./command";
 import { confirmPaymentReceived } from "./payment-service";
 import { closeTasksFor, ensureTask } from "./task-service";
@@ -159,6 +159,10 @@ export async function approveVerifiedPayment(
     percent: string;
     paidOn: Date;
     reference: string;
+    /** Owner 30 Nov 2026 — the old Confirm Payment Received details, entered by MD. */
+    remark?: string;
+    payerName?: string;
+    payerReference?: string;
     expectedReceived: string;
     plotId: string;
     requestId?: string | null;
@@ -167,7 +171,8 @@ export async function approveVerifiedPayment(
   if (args.actorRole !== "MD") blocked("Only MD approves a verified payment percentage.");
   const requestId = args.requestId ?? null;
   const reference = args.reference.trim();
-  if (!receiptTrackingId(reference)) blocked("Enter a receipt tracking ID from the private accounts workbook.");
+  if (!reference) blocked("Enter the Payment Reference No.");
+  if ([reference, args.remark, args.payerName, args.payerReference].some((text) => text && monetaryText(text))) blocked(MONETARY_TEXT_REFUSAL);
   return confirmPaymentReceived({
     idempotencyKey: requestId ? `PCTAPPR-${requestId}` : args.idempotencyKey,
     actorRef: args.actorRef,
@@ -176,6 +181,9 @@ export async function approveVerifiedPayment(
     percent: args.percent,
     paidOn: args.paidOn,
     reference,
+    remark: args.remark?.trim() || undefined,
+    payerName: args.payerName,
+    payerReference: args.payerReference,
     expectedProgress: args.expectedReceived,
     verification: {
       plotId: args.plotId,

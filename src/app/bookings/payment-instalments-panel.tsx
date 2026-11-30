@@ -9,15 +9,10 @@ import React from "react";
 import { Wallet } from "lucide-react";
 import { Section } from "@/components/record-section";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Field, Modal, ModalError } from "@/components/ui/modal";
-import { safely } from "@/lib/safely";
 import { formatIst, istDay } from "@/lib/tasks";
 import {
   instalmentRows,
   nextAction,
-  receiptTrackingId,
   openingBalance,
   duePct,
   paidPct,
@@ -26,16 +21,13 @@ import {
   TOTAL_UNITS,
   unitsOf,
 } from "@/lib/domain/payment-percent";
-import { requestPaymentVerificationAction, type BookingDetail } from "./actions";
+import type { BookingDetail } from "./actions";
 
 const TH = "px-2 pb-2 text-center text-[11px] font-medium uppercase tracking-wide text-muted-foreground";
 const TD = "px-2 py-2.5 text-center align-middle tabular-nums";
-const MODES = ["UPI", "NEFT", "RTGS", "IMPS", "CHEQUE", "CASH", "CARD", "OTHER"] as const;
 const PAYMENT_BADGE = { COMPLETE: "success", PARTIAL: "warning", UNPAID: "outline" } as const;
 const PAYMENT_LABEL = { COMPLETE: "Paid", PARTIAL: "Part paid", UNPAID: "Not paid" } as const;
 const DUE_LABEL = { UPCOMING: "Not due yet", DUE_TODAY: "Due today", OVERDUE: "Late" } as const;
-const CLAIM_BADGE = { PENDING: "warning", APPROVED: "success", REJECTED: "destructive", CANCELLED: "outline" } as const;
-const CLAIM_LABEL = { PENDING: "Waiting for MD", APPROVED: "Accepted by MD", REJECTED: "Not accepted", CANCELLED: "Cancelled" } as const;
 
 const day = (d: string) => formatIst(`${d}T00:00:00+05:30`);
 const ACTION_TONE = {
@@ -60,25 +52,17 @@ export function PaymentInstalmentsPanel({
   status,
   received,
   detail,
-  canRequest,
-  onChanged,
 }: {
   bookingId: string;
   status: string;
   /** Booking.paymentReceivedPercent as stored — the verified total. */
   received: string;
   detail: BookingDetail;
-  canRequest: boolean;
-  onChanged: () => Promise<void>;
 }) {
-  const [asking, setAsking] = React.useState(false);
   const live = detail.scheduleVersions.find((s) => s.status === "ACTIVE");
   const rows = live ? instalmentRows(live.instalments) : [];
   const summary = paymentSummary(rows, received);
   const receivedOn = new Map(live?.instalments.map((i) => [i.seq, i.receivedOn]) ?? []);
-  const claims = detail.verificationRequests;
-  const modeOf = new Map(claims.filter((c) => c.paymentEntryId).map((c) => [c.paymentEntryId!, c.mode]));
-  const waiting = claims.filter((c) => c.status === "PENDING");
   const opening = openingBalance(
     received,
     detail.paymentEntries.filter((e) => e.status === "CONFIRMED" && !e.oldPlot).map((e) => e.percent)
@@ -90,7 +74,6 @@ export function PaymentInstalmentsPanel({
     status,
     summary,
     hasPlan: !!live,
-    claimsWaiting: waiting.length,
     promisedOn: detail.promisedOn,
     today: istDay(new Date()),
   });
@@ -99,15 +82,6 @@ export function PaymentInstalmentsPanel({
     <Section
       title="Payment & Instalments"
       icon={<Wallet className="h-3.5 w-3.5" />}
-      aside={
-        <span className="flex gap-2">
-          {canRequest && status === "BOOKED" && (
-            <Button size="sm" variant="outline" onClick={() => setAsking(true)}>
-              Tell MD about a payment
-            </Button>
-          )}
-        </span>
-      }
     >
       <div className="space-y-4">
         {/* Audit point 5 — three things, kept apart: the whole Booking, the
@@ -217,7 +191,7 @@ export function PaymentInstalmentsPanel({
                 <tr>
                   <th className={TH}>Sr No</th>
                   <th className={TH}>Reference No</th>
-                  <th className={TH}>Mode</th>
+                  <th className={TH}>Remark</th>
                   <th className={TH}>Date</th>
                   <th className={TH}>Paid</th>
                   <th className={TH}>Checked by</th>
@@ -248,7 +222,7 @@ export function PaymentInstalmentsPanel({
                         {e.reference}
                         {e.payerName && <span className="block text-[11px] text-amber-800">paid by {e.payerName}</span>}
                       </td>
-                      <td className={TD}>{modeOf.get(e.id) ?? "—"}</td>
+                      <td className={TD}>{e.remark ?? "—"}</td>
                       <td className={TD}>{formatIst(e.paidOn)}</td>
                       <td className={TD}>{paidPct(unitsOf(e.percent))}</td>
                       <td className={TD}>{e.confirmedByRef}</td>
@@ -267,113 +241,7 @@ export function PaymentInstalmentsPanel({
             <p className="mt-1 text-[11px] text-muted-foreground">&ldquo;Old plot&rdquo; payments were made before the Change Plot. They are already inside &ldquo;Paid earlier, carried over&rdquo;.</p>
           )}
         </div>
-
-        {claims.length > 0 && (
-          <div>
-            <h3 className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-              Customer says they paid — not counted until MD checks
-            </h3>
-            {waiting.length > 0 && (
-              <p className="mb-1.5 text-xs text-amber-800">
-                {waiting.length} {waiting.length === 1 ? "payment is" : "payments are"} waiting for MD to check. They count as paid only after MD accepts.
-              </p>
-            )}
-            <ul className="space-y-1.5 text-xs">
-              {claims.map((c) => (
-                <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 px-3 py-2">
-                  <span>
-                    <strong>{c.mode}</strong> · {c.reference} · paid {formatIst(c.claimedPaidOn)} · by {c.requestedByRef} on {formatIst(c.requestedAt)}
-                    {c.note && <span className="block text-muted-foreground">{c.note}</span>}
-                    {c.status === "REJECTED" && c.decisionNote && <span className="block text-red-700">Rejected: {c.decisionNote}</span>}
-                  </span>
-                  <Badge variant={CLAIM_BADGE[c.status]}>{CLAIM_LABEL[c.status]}</Badge>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
       </div>
-
-      {asking && (
-        <ClaimDialog
-          bookingId={bookingId}
-          onClose={() => setAsking(false)}
-          onSent={async () => {
-            setAsking(false);
-            await onChanged();
-          }}
-        />
-      )}
     </Section>
-  );
-}
-
-/** Revised brief §4.3 — what the customer says they paid. No amount field, on purpose. */
-function ClaimDialog({ bookingId, onClose, onSent }: { bookingId: string; onClose: () => void; onSent: () => Promise<void> }) {
-  const today = istDay(new Date());
-  const [error, setError] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState(false);
-  const key = React.useRef(globalThis.crypto.randomUUID());
-
-  return (
-    <ModalError.Provider value={error}>
-      <Modal title="Tell MD about a payment" description="Use the tracking ID issued by Accounts." onClose={onClose}>
-        <form
-          className="space-y-3"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            if (busy) return;
-            const f = new FormData(e.currentTarget);
-            if (!receiptTrackingId(String(f.get("reference") ?? "").trim())) {
-              setError("Enter the receipt tracking ID issued by Accounts.");
-              return;
-            }
-            setBusy(true);
-            setError(null);
-            const result = await safely(() =>
-              requestPaymentVerificationAction(
-                {
-                  bookingId,
-                  claimedPaidOn: String(f.get("claimedPaidOn")),
-                  mode: String(f.get("mode")),
-                  reference: String(f.get("reference")),
-                },
-                key.current
-              )
-            );
-            setBusy(false);
-            if (result.ok) await onSent();
-            else setError(result.error);
-          }}
-        >
-          <Field label="When did the customer pay?">
-            <Input type="date" name="claimedPaidOn" defaultValue={today} max={today} required />
-          </Field>
-          <Field label="How did they pay?">
-            <select name="mode" required defaultValue="" className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm">
-              <option value="" disabled>
-                Choose
-              </option>
-              {MODES.map((m) => (
-                <option key={m} value={m}>
-                  {m}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="Receipt tracking ID">
-            <Input name="reference" required maxLength={39} placeholder="PV-…" autoComplete="off" />
-          </Field>
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={busy}>
-              {busy ? "Sending…" : "Send to MD"}
-            </Button>
-          </div>
-        </form>
-      </Modal>
-    </ModalError.Provider>
   );
 }

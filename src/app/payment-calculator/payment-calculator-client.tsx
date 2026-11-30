@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { emptyReceipt, pointsForAmount, prepareReceipts, type ReceiptDraft } from "./receipt-queue";
 import { PasswordInput } from "@/components/ui/password-input";
+import { RemarkSelect } from "@/components/ui/remark-select";
 import type { StaffRole } from "@/lib/security/permissions";
 import { formatIst, istDay } from "@/lib/tasks";
 import {
@@ -26,7 +27,6 @@ import {
 import {
   approveVerifiedPaymentAction,
   loadCalculatorBookingsAction,
-  rejectPaymentClaimAction,
   reversePaymentAction,
   savePlotTokensAction,
   type CalculatorBookingView,
@@ -50,9 +50,10 @@ const paymentValue = (basis: string | null, units: bigint) =>
 const day = (d: string) => formatIst(`${d}T00:00:00+05:30`);
 
 type Prepared = ReturnType<typeof prepareReceipts>[number];
-const COLUMNS = ["Plot", "Amount (₹)", "Pts", "Date", "Record"];
+const COLUMNS = ["Plot", "Amount (₹)", "Pts", "Date", "Reference No.", "Remark", "Record"];
+const NEW_PLOT_COLUMNS = ["Plot", "Plot total (₹)", "S.F.", "Plot Pts", "Save"];
+const EMPTY_SETUP = { total: "", sf: "", message: "" };
 const CELL = "border-r px-3 py-1 align-middle last:border-r-0 focus-within:bg-secondary/40";
-const newReference = () => `PV-${crypto.randomUUID()}`;
 
 export default function PaymentCalculatorClient({ role, actorName, staffAccountId, bookings, initialBookingId, expiresAt }: {
   role: StaffRole; actorName: string; staffAccountId: string; bookings: BookingOption[]; initialBookingId: string | null; expiresAt: number;
@@ -62,13 +63,14 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
   const [projectId, setProjectId] = React.useState(initialBooking?.projectId ?? "");
   const [useFormula, setUseFormula] = React.useState(false);
   const [sf, setSf] = React.useState("");
+  // New plot price, per booking: its own total and its own S.F., apart from the receipts' S.F.
+  const [setups, setSetups] = React.useState<Record<string, { total: string; sf: string; message: string }>>({});
   const [drafts, setDrafts] = React.useState(() => initialBooking ? [emptyReceipt(1, initialBooking.projectId, initialBooking.id)] : []);
   const [views, setViews] = React.useState<Record<string, CalculatorBookingView>>({});
   const [active, setActive] = React.useState(1);
   const [busy, setBusy] = React.useState(false);
   const [notice, setNotice] = React.useState("");
   const [reloadErrors, setReloadErrors] = React.useState<Record<string, string>>({});
-  const [rejecting, setRejecting] = React.useState<{ id: string; reason: string } | null>(null);
   const counter = React.useRef(1);
   const writing = React.useRef(false);
   const pendingFocus = React.useRef<number | null>(null);
@@ -83,6 +85,10 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
   const projectDrafts = drafts.filter((draft) => draft.projectId === projectId);
   const formula = useFormula ? sf.trim() : null;
   const prepared = prepareReceipts(projectDrafts, views, formula);
+  const newPlots = projectBookings.filter((b) => {
+    const v = views[b.id];
+    return v && !v.tokens && v.status === "BOOKED" && v.activeProcess === "NONE";
+  });
   const ready = prepared.filter((row) => row.ready);
   const selected = projectDrafts.find((row) => row.id === active);
   const view = selected && views[selected.bookingId];
@@ -105,14 +111,12 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
   }, []);
 
   React.useEffect(() => {
-    const reference = newReference();
-    setDrafts((all) => all.map((row) => row.id === 1 && !row.reference ? { ...row, reference } : row));
     if (initialId) void load(initialId);
   }, [initialId, load]);
 
   React.useEffect(() => {
     function clear() {
-      setViews({}); setDrafts([]); setNotice(""); setRejecting(null); setSf("");
+      setViews({}); setDrafts([]); setNotice(""); setSf(""); setSetups({});
       loads.current.clear(); keys.current.clear();
     }
     function expire() {
@@ -149,7 +153,7 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
   }
   function appendRow(project: string, bookingId = "") {
     const id = ++counter.current;
-    const row = { ...emptyReceipt(id, project, bookingId), reference: newReference() };
+    const row = emptyReceipt(id, project, bookingId);
     pendingFocus.current = id;
     setDrafts((all) => [...all, row]);
     setActive(id);
@@ -158,7 +162,6 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
   function selectProject(id: string) {
     setProjectId(id);
     setNotice("");
-    setRejecting(null);
     const first = drafts.find((row) => row.projectId === id);
     if (first) { setActive(first.id); return; }
     // First open: one row per booked plot with payment still pending, in plot order.
@@ -169,16 +172,15 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
       setNotice("No booked plots with payment pending in this project.");
       return;
     }
-    const rows = pending.map((b) => ({ ...emptyReceipt(++counter.current, id, b.id), reference: newReference() }));
+    const rows = pending.map((b) => emptyReceipt(++counter.current, id, b.id));
     setDrafts((all) => [...all, ...rows]);
     setActive(rows[0].id);
     pendingFocus.current = rows[0].id;
     void load(...pending.map((b) => b.id));
   }
   function selectPlot(id: number, bookingId: string) {
-    change(id, { ...emptyReceipt(id, projectId, bookingId), reference: newReference() });
+    change(id, emptyReceipt(id, projectId, bookingId));
     setActive(id);
-    setRejecting(null);
     void load(bookingId);
   }
   function removeRow(id: number) {
@@ -190,7 +192,6 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
     setDrafts((all) => all.filter((row) => row.id !== id));
     keys.current.delete(id);
     setNotice(projectDrafts[index].saved ? "Row removed from the worksheet. The payment is in payment history." : "Row removed.");
-    setRejecting(null);
     if (next) {
       setActive(next.id);
       pendingFocus.current = next.id;
@@ -210,7 +211,8 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
       for (const { draft, view: booking, units, points } of list) {
         const expectedReceived = balances.get(booking.id) ?? booking.received;
         const input = { bookingId: booking.id, plotId: booking.plotId, percent: fromUnits(units),
-          expectedReceived, reference: draft.reference.trim(), paidOn: draft.date, requestId: draft.claimId };
+          expectedReceived, reference: draft.reference.trim(), remark: draft.remark.trim(), payerName: draft.payerName.trim(),
+          payerReference: draft.payerReference.trim(), paidOn: draft.date };
         const payload = JSON.stringify(input);
         let attempt = keys.current.get(draft.id);
         if (!attempt || attempt.payload !== payload) {
@@ -226,7 +228,7 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
         }
         saved++;
         balances.set(booking.id, fromUnits(toUnits(expectedReceived) + units));
-        change(draft.id, { saved: true, amount: "", recordedPoints: points, plotValue: "", message: result.message });
+        change(draft.id, { saved: true, amount: "", recordedPoints: points, message: result.message });
         keys.current.delete(draft.id);
       }
       await load(...new Set(list.map((row) => row.draft.bookingId)));
@@ -237,18 +239,21 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
     }
   }
 
-  async function saveSetup(draft: ReceiptDraft, booking: CalculatorBookingView, points: string) {
-    if (writing.current || !points) return;
+  function editSetup(bookingId: string, patch: { total?: string; sf?: string; message?: string }) {
+    setSetups((all) => ({ ...all, [bookingId]: { ...EMPTY_SETUP, ...all[bookingId], message: "", ...patch } }));
+  }
+  async function saveSetup(booking: CalculatorBookingView, points: string) {
+    if (writing.current) return;
     writing.current = true;
     setBusy(true);
     try {
       const result = await savePlotTokensAction(booking.id, booking.plotId, points);
       if (result.ok) {
-        setDrafts((all) => all.map((r) => r.bookingId === booking.id ? { ...r, plotValue: "" } : r));
+        setSetups((all) => { const next = { ...all }; delete next[booking.id]; return next; });
         setNotice(result.message);
-      } else change(draft.id, { message: result.error });
+      } else editSetup(booking.id, { message: result.error });
       await load(booking.id);
-    } catch { change(draft.id, { message: "Could not confirm setup. Select the plot again to check." }); }
+    } catch { editSetup(booking.id, { message: "Could not confirm the save. Reload the worksheet to check." }); }
     finally { setBusy(false); writing.current = false; }
   }
 
@@ -259,7 +264,7 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
     try {
       const result = await action();
       setNotice(result.ok ? result.message : result.error);
-      if (result.ok) { setRejecting(null); await load(view.id); }
+      if (result.ok) await load(view.id);
       return result.ok;
     } catch { setNotice("Could not confirm the change. Check payment history."); return false; }
     finally { writing.current = false; setBusy(false); }
@@ -292,13 +297,15 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
           </div>
         </div>
         {projectId && <div className="max-w-full overflow-x-auto rounded-lg border bg-card">
-          <table ref={table} aria-label="Payment entries" className="w-full min-w-[42rem] table-fixed border-collapse text-left text-sm tabular-nums">
+          <table ref={table} aria-label="Payment entries" className="w-full min-w-[64rem] table-fixed border-collapse text-left text-sm tabular-nums">
             <colgroup>
-              <col className="w-[32%]" />
-              <col className="w-[23%]" />
-              <col className="w-[10%]" />
+              <col className="w-[13%]" />
+              <col className="w-[15%]" />
+              <col className="w-[9%]" />
+              <col className="w-[15%]" />
+              <col className="w-[16%]" />
               <col className="w-[21%]" />
-              <col className="w-[14%]" />
+              <col className="w-[11%]" />
             </colgroup>
             <thead className="bg-secondary/60 text-xs">
               <tr>{COLUMNS.map((title) => <th key={title} scope="col" className="whitespace-nowrap border-b border-r px-3 py-2 font-medium last:border-r-0">{title}</th>)}</tr>
@@ -307,8 +314,6 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
               const { draft, view: booking } = row;
               const locked = busy || draft.saved || booking?.status !== "BOOKED" || booking.activeProcess !== "NONE";
               const plot = projectBookings.find((option) => option.id === draft.bookingId);
-              const setup = booking && !booking.tokens && booking.status === "BOOKED" && booking.activeProcess === "NONE" && !draft.saved;
-              const plotPoints = setup ? pointsForAmount(draft.plotValue, formula) : null;
               return <React.Fragment key={draft.id}>
                 <tr data-row={draft.id} aria-label={`Receipt row ${index + 1}`} tabIndex={draft.saved ? 0 : undefined} className="border-b" onClick={() => setActive(draft.id)} onFocus={() => setActive(draft.id)} onKeyDown={moveAcrossSheet}>
                   <td data-sheet-cell className={CELL}>
@@ -321,6 +326,10 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
                   </div>}</td>
                   <td data-sheet-cell className={CELL}><output className="block break-all">{row.points || "—"}</output></td>
                   <td data-sheet-cell className={CELL}><Input aria-label="Receipt date" className="h-9 max-w-36" type="date" disabled={locked} value={draft.date} max={istDay(new Date())} onChange={(e) => change(draft.id, { date: e.target.value })} /></td>
+                  <td data-sheet-cell className={CELL}><Input aria-label="Payment Reference No." className="h-9" maxLength={60} autoComplete="off" disabled={locked}
+                    value={draft.reference} onChange={(e) => change(draft.id, { reference: e.target.value })} /></td>
+                  <td data-sheet-cell className={CELL}><RemarkSelect presets="paymentReceived" className="h-9" disabled={locked}
+                    value={draft.remark} onChange={(remark) => change(draft.id, { remark })} /></td>
                   <td data-sheet-cell className={`${CELL} relative`}>
                     <div className="pr-2">
                       {draft.saved ? <span className="block py-1 font-medium">Recorded</span> : <Button size="sm" className="px-2.5" disabled={!row.ready || busy} onClick={() => record([row])}>Record</Button>}
@@ -332,29 +341,6 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
                     </button>
                   </td>
                 </tr>
-                {setup && <tr><td colSpan={COLUMNS.length} className="border-b bg-secondary/30 px-3 py-1.5">
-                  <form aria-label="One-time plot setup" className="flex items-end gap-2" onSubmit={(event) => {
-                    event.preventDefault();
-                    if (plotPoints) void saveSetup(draft, booking, plotPoints);
-                  }}>
-                    <div className="w-32">
-                      <label htmlFor={`plot-total-${draft.id}`} className="block text-xs">Plot total (one time)</label>
-                      <PasswordInput id={`plot-total-${draft.id}`} className="h-8" visibilityLabel="plot total" disabled={busy}
-                        inputMode="decimal" autoComplete="off" value={draft.plotValue}
-                        onChange={(e) => change(draft.id, { plotValue: formatRupeeTyping(e.target.value) })} />
-                    </div>
-                    <div className="w-28">
-                      <span className="block text-xs">Plot Pts</span>
-                      <output aria-label="Plot Pts" className="flex min-h-8 items-center break-all text-sm font-medium tabular-nums">
-                        {plotPoints ?? "—"}
-                      </output>
-                    </div>
-                    <Button type="submit" size="sm" aria-label="Save plot points" disabled={busy || !plotPoints}>Save</Button>
-                  </form>
-                  {draft.plotValue && !plotPoints && <p className="mt-1 text-xs text-destructive" role="status">
-                    {formula === "" ? "Enter the S.F. above." : "Check the plot total and S.F."}
-                  </p>}
-                </td></tr>}
                 {(row.error || draft.message || reloadErrors[draft.bookingId]) && !draft.saved && <tr><td colSpan={COLUMNS.length} className="border-b px-3 py-1.5 text-xs text-destructive" role="status">
                   Row {index + 1} · {draft.message || row.error || reloadErrors[draft.bookingId]}
                   {reloadErrors[draft.bookingId] && <button className="ml-2 underline" onClick={() => load(draft.bookingId)}>Retry</button>}
@@ -363,16 +349,56 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
             })}</tbody>
           </table>
         </div>}
+        {/* Plots with no saved price yet: entered once, each with its own S.F. Empty S.F. = the total itself. */}
+        {!!newPlots.length && <div className="max-w-full overflow-x-auto rounded-lg border bg-card">
+          <table className="w-full min-w-[42rem] table-fixed border-collapse text-left text-sm tabular-nums">
+            <caption className="border-b px-3 py-2 text-left text-sm font-medium">New plot price (one time)</caption>
+            <colgroup>
+              <col className="w-[24%]" />
+              <col className="w-[24%]" />
+              <col className="w-[24%]" />
+              <col className="w-[14%]" />
+              <col className="w-[14%]" />
+            </colgroup>
+            <thead className="bg-secondary/60 text-xs">
+              <tr>{NEW_PLOT_COLUMNS.map((title) => <th key={title} scope="col" className="whitespace-nowrap border-b border-r px-3 py-2 font-medium last:border-r-0">{title}</th>)}</tr>
+            </thead>
+            <tbody>{newPlots.map((plot) => {
+              const setup = setups[plot.id] ?? EMPTY_SETUP;
+              const points = pointsForAmount(setup.total, setup.sf.trim() || null);
+              const problem = setup.message || (setup.total && !points ? "Check the plot total and S.F." : "");
+              return <React.Fragment key={plot.id}>
+                <tr className="border-b">
+                  <td className={CELL}><PlotLabel plot={plot} /></td>
+                  <td className={CELL}><div className="max-w-36">
+                    <PasswordInput aria-label={`Plot total for plot ${plot.plot}`} visibilityLabel="plot total" className="h-9" inputMode="decimal" autoComplete="off"
+                      disabled={busy} value={setup.total} onChange={(e) => editSetup(plot.id, { total: formatRupeeTyping(e.target.value) })} />
+                  </div></td>
+                  <td className={CELL}><div className="max-w-36">
+                    <PasswordInput aria-label={`S.F. for plot ${plot.plot}`} visibilityLabel="S.F." className="h-9" autoComplete="off" maxLength={160}
+                      disabled={busy} value={setup.sf} onChange={(e) => editSetup(plot.id, { sf: e.target.value })} />
+                  </div></td>
+                  <td className={CELL}><output className="block break-all">{points ?? "—"}</output></td>
+                  <td className={CELL}><Button size="sm" className="px-2.5" aria-label={`Save plot ${plot.plot} price`} disabled={busy || !points}
+                    onClick={() => points && saveSetup(views[plot.id], points)}>Save</Button></td>
+                </tr>
+                {problem && <tr><td colSpan={NEW_PLOT_COLUMNS.length} className="border-b px-3 py-1.5 text-xs text-destructive" role="status">
+                  Plot {plot.plot} · {problem}
+                </td></tr>}
+              </React.Fragment>;
+            })}</tbody>
+          </table>
+        </div>}
         <div className="flex flex-wrap items-center justify-between gap-2">
-          {selected && <details key={selected.id} className="min-w-0 text-xs">
-            <summary className="cursor-pointer">Receipt details</summary>
-            <div className="mt-2 space-y-2">
-              {view && <p>{view.project} · {view.customer}</p>}
-              {!!view?.claims.length && !selected.saved && <label className="block">Receipt source<select aria-label="Receipt source" className={SELECT} value={selected.claimId} disabled={busy} onChange={(e) => {
-                const claim = view.claims.find((c) => c.id === e.target.value);
-                change(selected.id, { claimId: claim?.id ?? "", reference: claim?.reference ?? newReference(), date: claim ? istDay(claim.claimedPaidOn) : istDay(new Date()) });
-              }}><option value="">Manual receipt</option>{view.claims.map((c) => <option key={c.id} value={c.id}>{c.mode} · {c.reference}</option>)}</select></label>}
-              <label className="block">Receipt ID<Input aria-label="Receipt ID" className="w-80 max-w-full" maxLength={39} disabled={busy || selected.saved || !!selected.claimId} value={selected.reference} onChange={(e) => change(selected.id, { reference: e.target.value })} /></label>
+          {/* Old Confirm Payment Received: money that did not come from the buyer. */}
+          {selected && !selected.saved && selected.bookingId && <details key={selected.id} className="min-w-0 text-xs">
+            <summary className="cursor-pointer">Paid by someone other than the buyer? · Plot {projectBookings.find((b) => b.id === selected.bookingId)?.plot}</summary>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              {view && <p className="sm:col-span-2">Buyer: {view.customer}</p>}
+              <label className="block">Third-party payer name<Input maxLength={100} autoComplete="off" disabled={busy}
+                value={selected.payerName} onChange={(e) => change(selected.id, { payerName: e.target.value })} /></label>
+              <label className="block">Payer reference (account / UTR)<Input maxLength={60} autoComplete="off" disabled={busy}
+                value={selected.payerReference} onChange={(e) => change(selected.id, { payerReference: e.target.value })} /></label>
             </div>
           </details>}
           {ready.length > 1 && <Button size="sm" variant="outline" disabled={busy} onClick={() => record(ready)}>Record {ready.length} payments</Button>}
@@ -393,24 +419,6 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
             <History basis={view.tokens} entries={view.entries} opening={opening} busy={busy} onReverse={["BOOKED","PAYMENT_COMPLETED"].includes(view.status) && view.activeProcess === "NONE" ?
               (id, reason) => decide(() => reversePaymentAction(id, reason, crypto.randomUUID())) : null} />
           </PaymentSection>
-          {!!view.claims.length && <PaymentSection title={`Staff payment claims (${view.claims.length})`}>
-            <ul className="divide-y">
-              {view.claims.map((claim) => <li key={claim.id} className="py-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="tabular-nums">{formatIst(claim.claimedPaidOn)} · {claim.mode}</p>
-                    <p className="break-all text-xs">{claim.reference}</p>
-                  </div>
-                  {rejecting?.id !== claim.id && <Button size="sm" variant="ghost" disabled={busy}
-                    onClick={() => setRejecting({ id: claim.id, reason: "" })}>Reject</Button>}
-                </div>
-                {rejecting?.id === claim.id && <PaymentDecision action="Reject claim" reason={rejecting.reason} busy={busy}
-                  onChange={(reason) => setRejecting({ id: claim.id, reason })}
-                  onCancel={() => setRejecting(null)}
-                  onConfirm={() => decide(() => rejectPaymentClaimAction(claim.id, rejecting.reason, crypto.randomUUID()))} />}
-              </li>)}
-            </ul>
-          </PaymentSection>}
         </div>}
       </div>
     </AppShell>

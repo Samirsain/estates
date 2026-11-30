@@ -436,9 +436,6 @@ export default function DashboardClient({
                             Customer promised by {formatIstDate(`${task.promisedOn}T00:00:00+05:30`)}
                           </span>
                         )}
-                        {task.waitingForMd && (
-                          <span className="block text-[11px] text-amber-800">Customer says they paid — waiting for MD to check</span>
-                        )}
                       </td>
                       {/* The date alone — the clock time is not what anyone
                           scans this column for. An overdue or urgent date is
