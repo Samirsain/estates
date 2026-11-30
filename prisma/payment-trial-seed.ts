@@ -17,7 +17,9 @@ import { decideChangePlot, submitChangePlot } from "@/lib/services/change-plot-s
 import { confirmPaymentReceived } from "@/lib/services/payment-service";
 import { runPaymentReceivedReminder } from "@/lib/jobs";
 import { enterBankDetails } from "@/lib/services/bank-service";
-import { updateMemberRera } from "@/lib/services/network-service";
+import { activateMember, updateMemberRera } from "@/lib/services/network-service";
+import { verifyAadhaar } from "@/lib/services/customer-closer-service";
+import { recordAadhaar } from "@/lib/services/completion-service";
 
 assertCheckDatabase();
 if (process.env.PERCENTAGE_PAYMENT_TRIAL_ENABLED !== "true") throw new Error("Set PERCENTAGE_PAYMENT_TRIAL_ENABLED=true: this seed is for the local trial only.");
@@ -53,7 +55,9 @@ async function book(args: {
   projectId: string;
   plot: string;
   buyer: { fullName: string; mobile: string };
+  /** The seller: a Member, or a Customer closing for another buyer (`soldByType: "CUSTOMER"`). */
   memberPersonId: string;
+  soldByType?: "MEMBER" | "CUSTOMER";
   schedule: { percent: string; due: string }[];
   payments: { percent: string; on: string; ref: string }[];
 }) {
@@ -64,7 +68,7 @@ async function book(args: {
     actorRole: "CRM",
     plotId: plot.id,
     parties: [{ personId: "", role: "PRIMARY", fullName: args.buyer.fullName, mobile: args.buyer.mobile }],
-    soldByType: "MEMBER",
+    soldByType: args.soldByType ?? "MEMBER",
     soldByPersonId: args.memberPersonId,
     bookingDate: ist("2026-08-15"),
     bookingDateReason: "Trial fixture: booked in August",
@@ -279,6 +283,62 @@ async function main() {
       expiryDate: ist("2027-12-31"),
     });
     console.log(`${member.memberId} RERA registered: her commission past its milestone is Ready in the worksheet.`);
+  }
+
+  if (!(await db.plot.findFirst({ where: { projectId: project.id, plotNumber: "118" } }))) {
+    // More sellers for the commission trial (owner, 30 Nov 2026): two Members made with Add Member
+    // and their bank details saved, plus a Customer who closes a sale (Loyalty).
+    const sellers: { name: string; memberId: string; personId: string }[] = [];
+    for (const [fullName, mobile, aadhaar, rera] of [
+      ["Rohit Sharma", "9100000201", "234567890201", "RAJ/AG/TRIAL/0301"],
+      ["Neha Verma", "9100000202", "234567890202", "RAJ/AG/TRIAL/0302"],
+    ] as const) {
+      const made = await activateMember({
+        idempotencyKey: key(),
+        actorRef: MD,
+        actorRole: "MD",
+        newPerson: {
+          fullName, mobile, city: "Jaipur", email: null, firmName: null, dealsIn: [], businessExperience: null,
+          aadhaar, pan: null, altMobile: null, addressLine: null, dateOfBirth: null,
+        },
+        reraStatus: "REGISTERED",
+        reraNumber: rera,
+        reraExpiryDate: ist("2027-12-31"),
+      });
+      const profile = await db.memberProfile.findUniqueOrThrow({ where: { id: made.memberProfileId }, select: { personId: true } });
+      await enterBankDetails({
+        idempotencyKey: key(), actorRef: CRM, actorRole: "CRM", personId: profile.personId, accountHolder: fullName,
+        bankName: "Trial Bank (fictional)", branchName: "Jaipur Main", accountNumber: `0001112${mobile.slice(-5)}`, ifsc: "HDFC0001234",
+      });
+      sellers.push({ name: fullName, memberId: made.memberId, personId: profile.personId });
+    }
+    const [rohit, neha] = sellers;
+    const dues = quarterly(["2026-09-10", "2026-12-10", "2027-03-10", "2027-06-10"]);
+    const r1 = await book({ projectId: project.id, plot: "118", buyer: { fullName: "Kiara Trial Customer", mobile: "9100000118" },
+      memberPersonId: rohit.personId, schedule: dues, payments: [{ percent: "25", on: "2026-09-10", ref: "TRIAL-UTR-118-01" }] });
+    const r2 = await book({ projectId: project.id, plot: "119", buyer: { fullName: "Vihaan Trial Customer", mobile: "9100000119" },
+      memberPersonId: rohit.personId, schedule: dues, payments: [{ percent: "50", on: "2026-11-05", ref: "TRIAL-UTR-119-01" }] });
+    const n1 = await book({ projectId: project.id, plot: "120", buyer: { fullName: "Myra Trial Customer", mobile: "9100000120" },
+      memberPersonId: neha.personId, schedule: dues, payments: [{ percent: "10", on: "2026-09-12", ref: "TRIAL-UTR-120-01" }] });
+    const n2 = await book({ projectId: project.id, plot: "121", buyer: { fullName: "Advik Trial Customer", mobile: "9100000121" },
+      memberPersonId: neha.personId, schedule: dues, payments: [{ percent: "30", on: "2026-10-01", ref: "TRIAL-UTR-121-01" }] });
+
+    // Loyalty: Aarav (the buyer of 108) closes a sale for a friend. His Aadhaar is recorded and
+    // verified and his bank saved, as on the Customer page, so his Loyalty is Ready once 122 is fully paid.
+    const aarav = await db.person.findFirstOrThrow({ where: { primaryMobile: "9100000108" }, select: { id: true, fullName: true } });
+    await db.$transaction((tx) => recordAadhaar(tx, aarav.id, "234567890108"));
+    await verifyAadhaar({ idempotencyKey: key(), actorRef: MD, actorRole: "MD", personId: aarav.id });
+    await enterBankDetails({
+      idempotencyKey: key(), actorRef: CRM, actorRole: "CRM", personId: aarav.id, accountHolder: aarav.fullName,
+      bankName: "Trial Bank (fictional)", branchName: "Jaipur Main", accountNumber: "000111200108", ifsc: "HDFC0001234",
+    });
+    const l1 = await book({ projectId: project.id, plot: "122", buyer: { fullName: "Reyansh Trial Customer", mobile: "9100000122" },
+      memberPersonId: aarav.id, soldByType: "CUSTOMER", schedule: dues, payments: [{ percent: "100", on: "2026-11-20", ref: "TRIAL-UTR-122-01" }] });
+    console.log(
+      `Sellers: ${rohit.memberId} ${rohit.name} (118 → ${r1.bookingNumber} 25%, 119 → ${r2.bookingNumber} 50%), ` +
+        `${neha.memberId} ${neha.name} (120 → ${n1.bookingNumber} 10%, 121 → ${n2.bookingNumber} 30%), ` +
+        `Aarav closes 122 → ${l1.bookingNumber} (100%, Loyalty).`
+    );
   }
 
   // Stored follow-up lines follow today's rule (owner review: the oldest late
