@@ -436,6 +436,11 @@ export function paymentTrialEnabled(): boolean {
   return process.env.PERCENTAGE_PAYMENT_TRIAL_ENABLED === "true";
 }
 
+/** Owner 30 Nov 2026 — sale commission is set and paid by MD in the worksheet; staff see its status only. */
+export function saleCommissionPrivate(type: string): boolean {
+  return paymentTrialEnabled() && (type === "DIRECT" || type === "LOYALTY");
+}
+
 /**
  * Payment Received as the staff screens show it (server only — reads the flag):
  * two places in the trial (paid rounds down, left rounds up), as stored otherwise.

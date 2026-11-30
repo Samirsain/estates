@@ -33,6 +33,10 @@ import { activateDueVersions } from "./commission-settings-service";
 import { closeTasksFor, ensureTask } from "./task-service";
 import { assertIndependent, controlHolds } from "./benefit-control-service";
 import { buyingCommissionMilestoneReached } from "@/lib/domain/acquisition";
+import { saleCommissionPrivate } from "@/lib/domain/payment-percent";
+
+/** Owner 30 Nov 2026 — while the payment trial is on, sale commission is paid only in the MD worksheet. */
+const WORKSHEET_ONLY = "Sale commission is paid from the MD payment worksheet.";
 
 const D = Prisma.Decimal;
 
@@ -666,10 +670,11 @@ export async function reassessCommission(tx: Tx, bookingId: string, actorRef: st
       await ensureTask(tx, {
         recordKind: "Commission",
         recordId: record.id,
-        recordName: `${booking.bookingNumber ?? booking.requestNo} · ${record.type} ${record.percent.toFixed(2)}%`,
+        // Trial: MD pays sale commission in the worksheet, and its % is not shown to staff.
+        recordName: `${booking.bookingNumber ?? booking.requestNo} · ${record.type}${saleCommissionPrivate(record.type) ? "" : ` ${record.percent.toFixed(2)}%`}`,
         purpose: COMMISSION_PAYMENT_PURPOSE,
         title: "Verify — Commission Paid",
-        assigneeRole: "ACCOUNTS",
+        assigneeRole: saleCommissionPrivate(record.type) ? "MD" : "ACCOUNTS",
         dueAt: new Date(),
         decision: true,
       });
@@ -799,6 +804,7 @@ export async function requestCommissionPaidEarly(args: {
     },
     async (tx) => {
       const record = await tx.commissionRecord.findUniqueOrThrow({ where: { id: args.recordId } });
+      if (record.bookingId && saleCommissionPrivate(record.type)) blocked(WORKSHEET_ONLY);
       if (!record.isCurrent) blocked("This commission record has been superseded.");
       if (record.payment !== "NOT_PAID") blocked("Only an unpaid commission can be requested for Paid Early.");
       if (record.eligibility === "READY") blocked("This commission is Ready, so it is paid normally, not early.");
@@ -992,6 +998,8 @@ export async function markCommissionPaid(args: {
   paidOn: Date;
   reference: string;
   remarks: string;
+  /** Set only by the MD worksheet, the one place sale commission is paid while the trial is on. */
+  viaWorksheet?: boolean;
 }) {
   await assertIndependent({ ...args, beneficiaryPersonId: await beneficiaryOf(args.recordId), action: "COMMISSION_MARK_PAID" });
   if (args.early && !args.remarks.trim()) {
@@ -1011,6 +1019,7 @@ export async function markCommissionPaid(args: {
       // and a reassessment or Recovery could change the record mid-payment.
       await tx.$queryRaw`SELECT id FROM "CommissionRecord" WHERE id = ${args.recordId} FOR UPDATE`;
       const record = await tx.commissionRecord.findUniqueOrThrow({ where: { id: args.recordId } });
+      if (record.bookingId && saleCommissionPrivate(record.type) && !args.viaWorksheet) blocked(WORKSHEET_ONLY);
       if (!record.isCurrent) blocked("This commission record has been superseded.");
 
       // CP §54 — no new cash payout while the beneficiary owes a Recovery; it may
