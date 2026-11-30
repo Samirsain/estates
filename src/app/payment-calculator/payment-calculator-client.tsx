@@ -31,8 +31,8 @@ import {
   saveCommissionPayoutAction,
   savePlotTokensAction,
   type CalculatorBookingView,
-  type WorksheetCommission,
 } from "./actions";
+import type { WorksheetCommission } from "@/lib/services/worksheet-commission-service";
 
 type BookingOption = {
   id: string;

@@ -24,7 +24,6 @@ import {
   type WorksheetCommission,
 } from "@/lib/services/worksheet-commission-service";
 
-export type { WorksheetCommission };
 
 export type CalculatorResult = { ok: true; message: string } | { ok: false; error: string };
 
