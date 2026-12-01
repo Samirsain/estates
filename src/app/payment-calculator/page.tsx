@@ -55,6 +55,7 @@ export default async function PaymentCalculatorPage({
       expiresAt={access.expiresAt}
       bookings={bookings.map((b) => ({
         id: b.id,
+        bookingNumber: b.bookingNumber ?? "",
         projectId: b.projectId,
         project: `${b.project.projectCode} · ${b.project.name}`,
         plot: b.plot.plotNumber,

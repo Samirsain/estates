@@ -7,7 +7,7 @@ import { ChevronDown } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { emptyReceipt, pointsForAmount, prepareReceipts, type ReceiptDraft } from "./receipt-queue";
+import { emptyReceipt, PAYMENT_EXCEEDS, pointsForAmount, prepareReceipts, type ReceiptDraft } from "./receipt-queue";
 import type { StaffRole } from "@/lib/security/permissions";
 import { formatIst, istDay } from "@/lib/tasks";
 import {
@@ -36,6 +36,7 @@ import type { WorksheetCommission } from "@/lib/services/worksheet-commission-se
 
 type BookingOption = {
   id: string;
+  bookingNumber: string;
   projectId: string;
   project: string;
   plot: string;
@@ -52,15 +53,21 @@ const paymentValue = (basis: string | null, units: bigint) =>
 const day = (d: string) => formatIst(`${d}T00:00:00+05:30`);
 
 type Prepared = ReturnType<typeof prepareReceipts>[number];
-const COLUMNS = ["Plot", "Amount (₹)", "Pts", "Date", "Reference No.", "Record"];
-// Owner 30 Nov 2026: Plot Pts use the S.F. above; CM is the plot's commission in rupees, saved with the price.
-const NEW_PLOT_COLUMNS = ["Plot", "Plot total (₹)", "CM", "Plot Pts", "Date", "Save"];
+// Owner 1 Dec 2026: headings in caps (CSS), Payments → Received, Amount → Amt, Reference No. → Ref.No., no rupee sign.
+const COLUMNS = ["Plot", "Amt", "Pts", "Date", "Ref.No.", "Record"];
+// Owner 30 Nov 2026: plot points use the S.F. above (1 Dec: not shown as a column); CM is the plot's commission in rupees, saved with the price.
+// 1 Dec 2026: caption "Total amt & CM" (was New plot price); Pts = Amt and CM-PTS = CM through the S.F. above (shown only).
+const NEW_PLOT_COLUMNS = ["Plot", "Amt", "Pts", "CM", "CM-PTS", "Date", "Record"];
 const emptySetup = () => ({ total: "", cm: "", date: istDay(new Date()), message: "" });
-const COMMISSION_COLUMNS = ["Plot", "Paid to", "Commission (₹)", "Paid on", "Reference No.", "Pay"];
+// 1 Dec 2026: table and amount heading "CM", "Paid to" → "Member", "Paid on" → "Date"; every button reads RECORD (caps).
+const COMMISSION_COLUMNS = ["Plot", "Member", "CM", "Date", "Ref.No.", "Record"];
 const typeLabel = (t: string) => t.toLowerCase().split("_").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
 type Payout = { amount: string; paidOn: string; reference: string; message: string };
 const emptyPayout = (): Payout => ({ amount: "", paidOn: istDay(new Date()), reference: "", message: "" });
 const CELL = "border-r px-3 py-1 align-middle last:border-r-0 focus-within:bg-secondary/40";
+// Owner 1 Dec 2026: the same margins, padding and widths in every table.
+const FIELD = "h-9 w-full";
+const RECORD = "min-w-20 uppercase";
 
 export default function PaymentCalculatorClient({ role, actorName, staffAccountId, bookings, initialBookingId, expiresAt }: {
   role: StaffRole; actorName: string; staffAccountId: string; bookings: BookingOption[]; initialBookingId: string | null; expiresAt: number;
@@ -103,6 +110,7 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
   const ready = prepared.filter((row) => row.ready);
   const selected = projectDrafts.find((row) => row.id === active);
   const view = selected && views[selected.bookingId];
+  const chosen = selected && projectBookings.find((b) => b.id === selected.bookingId);
 
   const load = React.useCallback(async (...ids: string[]) => {
     const versions = ids.map((id) => {
@@ -248,7 +256,7 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
     const balances = new Map<string, string>();
     let saved = 0;
     try {
-      for (const { draft, view: booking, units, points } of list) {
+      for (const { draft, view: booking, units } of list) {
         const expectedReceived = balances.get(booking.id) ?? booking.received;
         const input = { bookingId: booking.id, plotId: booking.plotId, percent: fromUnits(units),
           expectedReceived, reference: draft.reference.trim(), payerName: draft.payerName.trim(),
@@ -268,7 +276,9 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
         }
         saved++;
         balances.set(booking.id, fromUnits(toUnits(expectedReceived) + units));
-        change(draft.id, { saved: true, amount: "", recordedPoints: points, message: result.message });
+        // Owner 1 Dec 2026: the row empties for the next receipt at once, as after a refresh;
+        // the recorded payment shows in the booking's history and the notice below.
+        change(draft.id, emptyReceipt(draft.id, draft.projectId, draft.bookingId));
         keys.current.delete(draft.id);
       }
       await load(...new Set(list.map((row) => row.draft.bookingId)));
@@ -328,8 +338,8 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
     <AppShell role={role} actorName={actorName} staffAccountId={staffAccountId}>
       <div className="w-full min-w-0 space-y-4 print:hidden">
         <header className="flex items-center justify-between gap-3">
-          <h1 className="text-2xl font-semibold tracking-tight">Payment worksheet</h1>
-          <Button disabled={busy || !projectId} onClick={() => appendRow(projectId, selected?.bookingId)}>Add row</Button>
+          <h1 className="text-2xl font-semibold uppercase tracking-tight">Payment worksheet</h1>
+          <Button className="uppercase" disabled={busy || !projectId} onClick={() => appendRow(projectId, selected?.bookingId)}>Add row</Button>
         </header>
         <div className="flex flex-wrap items-end gap-x-5 gap-y-2">
           <label className="grid min-w-0 max-w-full gap-1 text-sm font-medium">Project
@@ -349,35 +359,37 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
         </div>
         {projectId && <div className="max-w-full overflow-x-auto rounded-lg border bg-card">
           <table ref={table} aria-label="Payment entries" className={SHEET}>
-            <caption className="border-b px-3 py-2 text-left text-sm font-medium">Payments</caption>
+            <caption className="border-b px-3 py-2 text-left text-sm font-medium uppercase">Received</caption>
             <SheetColumns />
-            <thead className="bg-secondary/60 text-xs">
+            <thead className="bg-secondary/60 text-xs uppercase">
               <tr>{COLUMNS.map((title) => <th key={title} scope="col" className="whitespace-nowrap border-b border-r px-3 py-2 font-medium last:border-r-0 last:text-center">{title}</th>)}</tr>
             </thead>
             <tbody>{!projectDrafts.length && <tr><td colSpan={COLUMNS.length} className="px-3 py-4 text-sm text-muted-foreground">Use Add row to enter a receipt.</td></tr>}{prepared.map((row, index) => {
               const { draft, view: booking } = row;
               const locked = busy || draft.saved || booking?.status !== "BOOKED" || booking.activeProcess !== "NONE";
               const plot = projectBookings.find((option) => option.id === draft.bookingId);
+              // Owner 1 Dec 2026: while typing, only an over-payment warns; other checks just keep Record off.
+              // A failed Record or load still says why.
+              const warning = draft.message || (row.error === PAYMENT_EXCEEDS ? row.error : "") || reloadErrors[draft.bookingId];
               return <React.Fragment key={draft.id}>
                 <tr data-row={draft.id} aria-label={`Receipt row ${index + 1}`} tabIndex={draft.saved ? 0 : undefined} className="border-b" onClick={() => setActive(draft.id)} onFocus={() => setActive(draft.id)} onKeyDown={moveAcrossSheet}>
                   <td data-sheet-cell className={CELL}>
                     {draft.bookingId ? plot && <PlotLabel plot={plot} /> :
                       <PlotPicker bookings={projectBookings} busy={busy} choose={(id) => selectPlot(draft.id, id)} />}
                   </td>
-                  <td data-sheet-cell className={CELL}>{!draft.saved && <div className="max-w-36">
-                    <Input aria-label="Amount" className="h-9" inputMode="decimal" autoComplete="off" value={draft.amount}
-                      disabled={locked} onChange={(e) => change(draft.id, { amount: formatRupeeTyping(e.target.value) })} />
-                  </div>}</td>
+                  <td data-sheet-cell className={CELL}>{!draft.saved &&
+                    <Input aria-label="Amount" className={FIELD} inputMode="decimal" autoComplete="off" value={draft.amount}
+                      disabled={locked} onChange={(e) => change(draft.id, { amount: formatRupeeTyping(e.target.value) })} />}</td>
                   <td data-sheet-cell className={CELL}><output className="block break-all">{row.points || "—"}</output></td>
-                  <td data-sheet-cell className={CELL}><Input aria-label="Receipt date" className="h-9 max-w-36" type="date" disabled={locked} value={draft.date} max={istDay(new Date())} onChange={(e) => change(draft.id, { date: e.target.value })} /></td>
-                  <td data-sheet-cell className={CELL}><Input aria-label="Payment Reference No." className="h-9" maxLength={60} autoComplete="off" disabled={locked}
+                  <td data-sheet-cell className={CELL}><Input aria-label="Receipt date" className={FIELD} type="date" disabled={locked} value={draft.date} max={istDay(new Date())} onChange={(e) => change(draft.id, { date: e.target.value })} /></td>
+                  <td data-sheet-cell className={CELL}><Input aria-label="Payment Reference No." className={FIELD} maxLength={60} autoComplete="off" disabled={locked}
                     value={draft.reference} onChange={(e) => change(draft.id, { reference: e.target.value })} /></td>
                   <td data-sheet-cell className={`${CELL} text-center`}>
-                    {draft.saved ? <span className="font-medium">Recorded</span> : <Button size="sm" disabled={!row.ready || busy} onClick={() => record([row])}>Record</Button>}
+                    {draft.saved ? <span className="font-medium">Recorded</span> : <Button className={RECORD} size="sm" disabled={!row.ready || busy} onClick={() => record([row])}>Record</Button>}
                   </td>
                 </tr>
-                {(row.error || draft.message || reloadErrors[draft.bookingId]) && !draft.saved && <tr><td colSpan={COLUMNS.length} className="border-b px-3 py-1.5 text-xs text-destructive" role="status">
-                  Row {index + 1} · {draft.message || row.error || reloadErrors[draft.bookingId]}
+                {warning && !draft.saved && <tr><td colSpan={COLUMNS.length} className="border-b px-3 py-1.5 text-xs text-destructive" role="status">
+                  Row {index + 1} · {warning}
                   {reloadErrors[draft.bookingId] && <button className="ml-2 underline" onClick={() => load(draft.bookingId)}>Retry</button>}
                 </td></tr>}
               </React.Fragment>;
@@ -387,10 +399,10 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
         {/* Plots with no saved price yet: entered once, each with its own S.F. Empty S.F. = the total itself. */}
         {!!newPlots.length && <div className="max-w-full overflow-x-auto rounded-lg border bg-card">
           <table className={SHEET}>
-            <caption className="border-b px-3 py-2 text-left text-sm font-medium">New plot price (one time)</caption>
-            <SheetColumns />
-            <thead className="bg-secondary/60 text-xs">
-              <tr>{NEW_PLOT_COLUMNS.map((title) => <th key={title} scope="col" className="whitespace-nowrap border-b border-r px-3 py-2 font-medium last:border-r-0 last:text-center">{title}</th>)}</tr>
+            <caption className="border-b px-3 py-2 text-left text-sm font-medium uppercase">Total amt &amp; CM</caption>
+            <SheetColumns widths={SEVEN} />
+            <thead className="bg-secondary/60 text-xs uppercase">
+              <tr>{NEW_PLOT_COLUMNS.map((title, i) => <th key={i} scope="col" className="whitespace-nowrap border-b border-r px-3 py-2 font-medium last:border-r-0 last:text-center">{title}</th>)}</tr>
             </thead>
             <tbody>{newPlots.map((plot) => {
               const setup = setupOf(plot.id);
@@ -401,22 +413,24 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
               return <React.Fragment key={plot.id}>
                 <tr className="border-b">
                   <td className={CELL}><PlotLabel plot={plot} /></td>
-                  <td className={CELL}><div className="max-w-36">
-                    <Input aria-label={`Plot total for plot ${plot.plot}`} className="h-9" inputMode="decimal" autoComplete="off"
+                  <td className={CELL}>
+                    <Input aria-label={`Plot total for plot ${plot.plot}`} className={FIELD} inputMode="decimal" autoComplete="off"
                       disabled={busy} value={setup.total} onChange={(e) => editSetup(plot.id, { total: formatRupeeTyping(e.target.value) })} />
-                  </div></td>
-                  <td className={CELL}>{line ? <div className="max-w-36">
-                    <Input aria-label={`CM (commission) for plot ${plot.plot}`} className="h-9" inputMode="decimal" autoComplete="off" placeholder="Not set"
-                      disabled={busy} value={setup.cm} onChange={(e) => editSetup(plot.id, { cm: formatRupeeTyping(e.target.value) })} />
-                  </div> : "—"}</td>
+                  </td>
                   <td className={CELL}><output className="block break-all">{points ?? "—"}</output></td>
-                  <td className={CELL}><Input aria-label={`Price date for plot ${plot.plot}`} className="h-9 max-w-36" type="date" disabled={busy}
+                  <td className={CELL}>{line ?
+                    <Input aria-label={`CM (commission) for plot ${plot.plot}`} className={FIELD} inputMode="decimal" autoComplete="off" placeholder="Not set"
+                      disabled={busy} value={setup.cm} onChange={(e) => editSetup(plot.id, { cm: formatRupeeTyping(e.target.value) })} />
+                  : "—"}</td>
+                  <td className={CELL}><output className="block break-all">{(line && pointsForAmount(setup.cm, formula)) || "—"}</output></td>
+                  <td className={CELL}><Input aria-label={`Price date for plot ${plot.plot}`} className={FIELD} type="date" disabled={busy}
                     value={setup.date} max={istDay(new Date())} onChange={(e) => editSetup(plot.id, { date: e.target.value })} /></td>
-                  <td className={`${CELL} text-center`}><Button size="sm" aria-label={`Save plot ${plot.plot} price`} disabled={busy || !points || !!problem}
-                    onClick={() => points && saveSetup(views[plot.id], points, setup.date, setup.cm)}>Save</Button></td>
+                  <td className={`${CELL} text-center`}><Button className={RECORD} size="sm" aria-label={`Record plot ${plot.plot} price`} disabled={busy || !points || !!problem}
+                    onClick={() => points && saveSetup(views[plot.id], points, setup.date, setup.cm)}>Record</Button></td>
                 </tr>
-                {problem && <tr><td colSpan={NEW_PLOT_COLUMNS.length} className="border-b px-3 py-1.5 text-xs text-destructive" role="status">
-                  Plot {plot.plot} · {problem}
+                {/* Owner 1 Dec 2026: no typing warnings here; only a failed Save says why. */}
+                {setup.message && <tr><td colSpan={NEW_PLOT_COLUMNS.length} className="border-b px-3 py-1.5 text-xs text-destructive" role="status">
+                  Plot {plot.plot} · {setup.message}
                 </td></tr>}
               </React.Fragment>;
             })}</tbody>
@@ -426,9 +440,9 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
             one rupee total per line (no S.F.) and pays it once; a paid line leaves the table. */}
         {projectId && <div className="max-w-full overflow-x-auto rounded-lg border bg-card">
           <table className={SHEET}>
-            <caption className="border-b px-3 py-2 text-left text-sm font-medium">Commission</caption>
+            <caption className="border-b px-3 py-2 text-left text-sm font-medium uppercase">CM</caption>
             <SheetColumns />
-            <thead className="bg-secondary/60 text-xs">
+            <thead className="bg-secondary/60 text-xs uppercase">
               <tr>{COMMISSION_COLUMNS.map((title) => <th key={title} scope="col" className="whitespace-nowrap border-b border-r px-3 py-2 font-medium last:border-r-0 last:text-center">{title}</th>)}</tr>
             </thead>
             <tbody>{!dueCommission.length && <tr><td colSpan={COMMISSION_COLUMNS.length} className="px-3 py-4 text-sm text-muted-foreground">
@@ -445,15 +459,15 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
                     <span className="block text-xs text-muted-foreground">{c.type === "DIRECT" ? "Direct" : "Loyalty"}</span>
                   </td>
                   <td className={CELL}><div className="flex items-center gap-1">
-                    <Input aria-label={`Commission for plot ${c.plot}, ${c.beneficiary}`} className="h-9 max-w-32" inputMode="decimal" autoComplete="off"
+                    <Input aria-label={`Commission for plot ${c.plot}, ${c.beneficiary}`} className={`${FIELD} min-w-0 flex-1`} inputMode="decimal" autoComplete="off"
                       placeholder="Not set" disabled={busy} value={payout.amount} onChange={(e) => editPayout(c, { amount: formatRupeeTyping(e.target.value) })} />
-                    <Button size="sm" variant="outline" disabled={busy || !payout.amount} onClick={() => saveCommission(c)}>Save</Button>
+                    <Button className="shrink-0 uppercase" size="sm" variant="outline" disabled={busy || !payout.amount} aria-label={`Record CM for plot ${c.plot}, ${c.beneficiary}`} onClick={() => saveCommission(c)}>Record</Button>
                   </div></td>
-                  <td className={CELL}><Input aria-label={`Commission paid on, plot ${c.plot}`} className="h-9 max-w-36" type="date"
+                  <td className={CELL}><Input aria-label={`Commission paid on, plot ${c.plot}`} className={FIELD} type="date"
                     disabled={busy} value={payout.paidOn} max={istDay(new Date())} onChange={(e) => editPayout(c, { paidOn: e.target.value })} /></td>
-                  <td className={CELL}><Input aria-label={`Commission reference, plot ${c.plot}`} className="h-9" maxLength={60} autoComplete="off"
+                  <td className={CELL}><Input aria-label={`Commission reference, plot ${c.plot}`} className={FIELD} maxLength={60} autoComplete="off"
                     disabled={busy} value={payout.reference} onChange={(e) => editPayout(c, { reference: e.target.value })} /></td>
-                  <td className={`${CELL} text-center`}><Button size="sm" disabled={busy || !ready} onClick={() => payCommission(c)}>Pay</Button></td>
+                  <td className={`${CELL} text-center`}><Button className={RECORD} size="sm" disabled={busy || !ready} aria-label={`Record CM payment for plot ${c.plot}, ${c.beneficiary}`} onClick={() => payCommission(c)}>Record</Button></td>
                 </tr>
                 {payout.message && <tr><td colSpan={COMMISSION_COLUMNS.length} className="border-b px-3 py-1.5 text-xs text-destructive" role="status">
                   Plot {c.plot} · {payout.message}
@@ -474,25 +488,30 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
                 value={selected.payerReference} onChange={(e) => change(selected.id, { payerReference: e.target.value })} /></label>
             </div>
           </details>}
-          {ready.length > 1 && <Button size="sm" variant="outline" disabled={busy} onClick={() => record(ready)}>Record {ready.length} payments</Button>}
+          {ready.length > 1 && <Button className="uppercase" size="sm" variant="outline" disabled={busy} onClick={() => record(ready)}>Record {ready.length} payments</Button>}
         </div>
         {notice && <p role="status" className="text-sm">{notice}</p>}
-        {view && summary && <div key={view.id} className="divide-y border-y">
-          <PaymentSection title="Booking details">
-            <dl className="flex flex-wrap gap-x-8 gap-y-2 tabular-nums">
-              <div><dt className="text-xs">Paid</dt><dd className="break-all font-medium">{paymentValue(view.tokens, summary.received)}</dd></div>
-              <div><dt className="text-xs">Balance</dt><dd className="break-all font-medium">{paymentValue(view.tokens, summary.outstanding)}</dd></div>
-              {view.priceSetOn && <div><dt className="text-xs">Price date</dt><dd className="font-medium">{day(view.priceSetOn)}</dd></div>}
-            </dl>
-          </PaymentSection>
-          <PaymentSection title="Instalment schedule">
-            {view.scheduleRevisionWaiting && <p className="mb-2 text-xs">Schedule revision awaiting approval.</p>}
-            <Schedule basis={view.tokens} rows={schedule} />
-          </PaymentSection>
-          <PaymentSection title="Payment history">
-            <History basis={view.tokens} entries={view.entries} opening={opening} busy={busy} onReverse={["BOOKED","PAYMENT_COMPLETED"].includes(view.status) && view.activeProcess === "NONE" ?
-              (id, reason) => decide(() => reversePaymentAction(id, reason, crypto.randomUUID())) : null} />
-          </PaymentSection>
+        {/* Owner 1 Dec 2026: the selected row's plot, laid out like the sheets, each part under its arrow.
+            A recorded payment shows in Payment history at once; a wrong one is reversed there. */}
+        {/* Owner 1 Dec 2026: every part names its plot, and Booking details says whose booking it is. */}
+        {view && summary && chosen && <div key={view.id} className="space-y-4">
+          <Panel title={`Booking details · Plot ${chosen.plot}`}
+            columns={["Plot", "Booking No.", "Customer", "Paid", "Balance", "Price date"]}>
+            <tr className="border-b">
+              <td className={TEXT_CELL}><PlotLabel plot={chosen} /></td>
+              <td className={TEXT_CELL}>{chosen.bookingNumber || "—"}</td>
+              <td className={TEXT_CELL}>
+                <span className="block break-words">{chosen.customer}</span>
+                {chosen.customerId && <span className="block text-xs text-muted-foreground">{chosen.customerId}</span>}
+              </td>
+              <td className={TEXT_CELL}><strong className="break-all">{paymentValue(view.tokens, summary.received)}</strong></td>
+              <td className={TEXT_CELL}><strong className="break-all">{paymentValue(view.tokens, summary.outstanding)}</strong></td>
+              <td className={TEXT_CELL}>{view.priceSetOn ? day(view.priceSetOn) : "—"}</td>
+            </tr>
+          </Panel>
+          <Schedule title={`Instalments · Plot ${chosen.plot}`} basis={view.tokens} rows={schedule} revisionWaiting={view.scheduleRevisionWaiting} />
+          <History title={`Payment history · Plot ${chosen.plot}`} basis={view.tokens} entries={view.entries} opening={opening} busy={busy} onReverse={["BOOKED","PAYMENT_COMPLETED"].includes(view.status) && view.activeProcess === "NONE" ?
+            (id, reason) => decide(() => reversePaymentAction(id, reason, crypto.randomUUID())) : null} />
         </div>}
       </div>
     </AppShell>
@@ -508,17 +527,12 @@ function PlotLabel({ plot }: { plot: Pick<BookingOption, "plot" | "plotType" | "
   </span>;
 }
 
-// Payments, New plot price and Commission share one grid, so their columns line up.
+// Received, Total amt & CM (new plot price) and CM (commission) share one grid, so their columns line up.
 const SHEET = "w-full min-w-[60rem] table-fixed border-collapse text-left text-sm tabular-nums";
-function SheetColumns() {
-  return <colgroup>
-    <col className="w-[16%]" />
-    <col className="w-[19%]" />
-    <col className="w-[19%]" />
-    <col className="w-[14%]" />
-    <col className="w-[20%]" />
-    <col className="w-[12%]" />
-  </colgroup>;
+const SIX = ["w-[16%]", "w-[19%]", "w-[19%]", "w-[14%]", "w-[20%]", "w-[12%]"];
+const SEVEN = ["w-[16%]", "w-[17%]", "w-[12%]", "w-[17%]", "w-[12%]", "w-[14%]", "w-[12%]"];
+function SheetColumns({ widths = SIX }: { widths?: string[] }) {
+  return <colgroup>{widths.map((w, i) => <col key={i} className={w} />)}</colgroup>;
 }
 
 function PlotPicker({ bookings, busy, choose }: { bookings: BookingOption[]; busy: boolean; choose: (id: string) => void }) {
@@ -573,17 +587,25 @@ function moveAcrossSheet(event: React.KeyboardEvent<HTMLTableRowElement>) {
   }
 }
 
-function PaymentSection({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <details className="group">
-      <summary className="flex min-h-9 cursor-pointer list-none items-center justify-between gap-2 px-2 text-sm font-medium hover:bg-secondary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary [&::-webkit-details-marker]:hidden">
-        {title}
-        <ChevronDown aria-hidden="true" className="size-4 shrink-0 group-open:rotate-180" />
-      </summary>
-      <div className="px-2 pb-2 pt-1 text-sm">{children}</div>
-    </details>
-  );
+// Booking details, Instalments and Payment history: the sheets' caps headings, padding and borders.
+const TEXT_CELL = `${CELL} h-11`; // as tall as a row with an input
+// Owner 1 Dec 2026: each one is closed under its arrow until clicked — open, they show a lot.
+function Panel({ title, columns, children }: { title: string; columns: string[]; children: React.ReactNode }) {
+  return <details className="group max-w-full overflow-x-auto rounded-lg border bg-card">
+    <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-sm font-medium uppercase hover:bg-secondary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary group-open:border-b [&::-webkit-details-marker]:hidden">
+      {title}
+      <ChevronDown aria-hidden="true" className="size-4 shrink-0 group-open:rotate-180" />
+    </summary>
+    <table aria-label={title} className="w-full min-w-[40rem] table-fixed border-collapse text-left text-sm tabular-nums">
+      <thead className="bg-secondary/60 text-xs uppercase">
+        <tr>{columns.map((title, i) => <th key={i} scope="col" className="whitespace-nowrap border-b border-r px-3 py-2 font-medium last:border-r-0">{title}</th>)}</tr>
+      </thead>
+      <tbody>{children}</tbody>
+    </table>
+  </details>;
 }
+const emptyRow = (columns: number, text: string) =>
+  <tr><td colSpan={columns} className="px-3 py-4 text-sm text-muted-foreground">{text}</td></tr>;
 
 function PaymentDecision({ action, reason, busy, onChange, onCancel, onConfirm }: {
   action: string;
@@ -599,43 +621,34 @@ function PaymentDecision({ action, reason, busy, onChange, onCancel, onConfirm }
         <option value="">Choose a reason</option>
         {PAYMENT_DECISION_REASONS.map((item) => <option key={item}>{item}</option>)}
       </select>
-      <Button size="sm" variant="destructive" disabled={busy || !reason} onClick={onConfirm}>{action}</Button>
-      <Button size="sm" variant="ghost" disabled={busy} onClick={onCancel}>Cancel</Button>
+      <Button className="uppercase" size="sm" variant="destructive" disabled={busy || !reason} onClick={onConfirm}>{action}</Button>
+      <Button className="uppercase" size="sm" variant="ghost" disabled={busy} onClick={onCancel}>Cancel</Button>
     </div>
   );
 }
 
-function Schedule({ rows, basis }: { rows: InstalmentRow[]; basis: string | null }) {
-  if (!rows.length) return <p className="text-xs">No instalment schedule.</p>;
-
+function Schedule({ title, rows, basis, revisionWaiting }: { title: string; rows: InstalmentRow[]; basis: string | null; revisionWaiting: boolean }) {
+  const columns = ["Due date", "Scheduled", "Left", "Status"];
   return (
-    <table aria-label="Instalment schedule" className="w-full max-w-2xl text-left text-xs tabular-nums">
-      <thead className="border-b">
-        <tr>
-          <th scope="col" className="pb-1 font-medium">Due date</th>
-          <th scope="col" className="px-2 pb-1 text-right font-medium">Scheduled</th>
-          <th scope="col" className="pb-1 text-right font-medium">Left</th>
+    <Panel title={title} columns={columns}>
+      {revisionWaiting && emptyRow(columns.length, "Schedule revision awaiting approval.")}
+      {!rows.length && emptyRow(columns.length, "No instalment schedule.")}
+      {rows.map((row) => (
+        <tr key={row.seq} className="border-b">
+          <td className={TEXT_CELL}>{day(row.dueDay)}</td>
+          <td className={TEXT_CELL}><span className="break-all">{paymentValue(basis, row.target)}</span></td>
+          <td className={TEXT_CELL}><span className="break-all">{paymentValue(basis, row.pending)}</span></td>
+          <td className={TEXT_CELL}>
+            {row.payment === "COMPLETE" ? "Paid" : row.due === "OVERDUE" ? <span className="text-destructive">Overdue</span> : row.due === "DUE_TODAY" ? "Due today" : "—"}
+          </td>
         </tr>
-      </thead>
-      <tbody className="divide-y">
-        {rows.map((row) => (
-          <tr key={row.seq}>
-            <td className="py-1.5">
-              <span className="whitespace-nowrap">{day(row.dueDay)}</span>
-              {row.payment === "COMPLETE" && <span className="block">Paid</span>}
-              {row.due === "OVERDUE" && <span className="block text-destructive">Overdue</span>}
-              {row.due === "DUE_TODAY" && <span className="block">Due today</span>}
-            </td>
-            <td className="break-all px-2 text-right">{paymentValue(basis, row.target)}</td>
-            <td className="break-all text-right">{paymentValue(basis, row.pending)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+      ))}
+    </Panel>
   );
 }
 
-function History({ basis, entries, opening, busy, onReverse }: {
+function History({ title, basis, entries, opening, busy, onReverse }: {
+  title: string;
   basis: string | null;
   entries: CalculatorBookingView["entries"];
   opening: bigint;
@@ -643,34 +656,43 @@ function History({ basis, entries, opening, busy, onReverse }: {
   onReverse: ((entryId: string, reason: string) => Promise<boolean>) | null;
 }) {
   const [reversing, setReversing] = React.useState<{ id: string; reason: string } | null>(null);
-  if (!entries.length && !opening) return <p className="text-xs">No payments recorded.</p>;
+  const columns = ["Date", "Pts", "Ref.No.", "Status", "Reverse"];
 
   return (
-    <ul className="divide-y tabular-nums">
+    <Panel title={title} columns={columns}>
+      {!entries.length && !opening && emptyRow(columns.length, "No payments recorded.")}
       {entries.map((entry) => {
         const canReverse = entry.status === "CONFIRMED" && !entry.oldPlot && !!onReverse;
-        const status = entry.status === "REVERSED" ? "Reversed" : entry.status === "SUPERSEDED" ? "Corrected" : entry.oldPlot ? "Previous plot" : "";
+        const status = entry.status === "REVERSED" ? "Reversed" : entry.status === "SUPERSEDED" ? "Corrected" : entry.oldPlot ? "Previous plot" : "Recorded";
         const value = paymentValue(entry.oldPlot ? null : basis, toUnits(entry.percent));
         return (
-          <li key={entry.id} className="py-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <p>{formatIst(entry.paidOn)} · <strong>{value}</strong>{status && ` · ${status}`}</p>
-                <p className="break-all text-xs">{entry.reference}</p>
-              </div>
-              {canReverse && reversing?.id !== entry.id && <Button size="sm" variant="ghost" disabled={busy}
-                onClick={() => setReversing({ id: entry.id, reason: "" })}>Reverse</Button>}
-            </div>
-            {onReverse && canReverse && reversing?.id === entry.id && <PaymentDecision action="Reverse payment" reason={reversing.reason} busy={busy}
-              onChange={(reason) => setReversing({ id: entry.id, reason })}
-              onCancel={() => setReversing(null)}
-              onConfirm={async () => { if (await onReverse(entry.id, reversing.reason)) setReversing(null); }} />}
-          </li>
+          <React.Fragment key={entry.id}>
+            <tr className="border-b">
+              <td className={TEXT_CELL}>{formatIst(entry.paidOn)}</td>
+              <td className={TEXT_CELL}><strong className="break-all">{value}</strong></td>
+              <td className={TEXT_CELL}><span className="break-all">{entry.reference}</span></td>
+              <td className={TEXT_CELL}>{status}</td>
+              <td className={`${TEXT_CELL} text-center`}>
+                {canReverse && reversing?.id !== entry.id && <Button className={RECORD} size="sm" variant="outline" disabled={busy}
+                  aria-label={`Reverse payment of ${formatIst(entry.paidOn)}`} onClick={() => setReversing({ id: entry.id, reason: "" })}>Reverse</Button>}
+              </td>
+            </tr>
+            {onReverse && canReverse && reversing?.id === entry.id && <tr className="border-b"><td colSpan={columns.length} className="px-3 py-1">
+              <PaymentDecision action="Reverse payment" reason={reversing.reason} busy={busy}
+                onChange={(reason) => setReversing({ id: entry.id, reason })}
+                onCancel={() => setReversing(null)}
+                onConfirm={async () => { if (await onReverse(entry.id, reversing.reason)) setReversing(null); }} />
+            </td></tr>}
+          </React.Fragment>
         );
       })}
-      {opening !== 0n && <li className="flex justify-between gap-2 py-1.5">
-        <span>Carried forward</span><strong>{paymentValue(basis, opening)}</strong>
-      </li>}
-    </ul>
+      {opening !== 0n && <tr className="border-b">
+        <td className={TEXT_CELL}>—</td>
+        <td className={TEXT_CELL}><strong className="break-all">{paymentValue(basis, opening)}</strong></td>
+        <td className={TEXT_CELL}>—</td>
+        <td className={TEXT_CELL}>Carried forward</td>
+        <td className={TEXT_CELL} />
+      </tr>}
+    </Panel>
   );
 }
