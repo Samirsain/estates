@@ -24,7 +24,7 @@ export default async function PaymentCalculatorPage({
       <AppShell role={actor.role} actorName={actor.name} staffAccountId={actor.staffAccountId}>
         <Card className="mx-auto mt-8 max-w-sm p-5">
           <h1 className="text-lg font-semibold">Unlock Payment Calculator</h1>
-          <PasskeyForm setup={access.setup} />
+          <PasskeyForm setup={access.setup} canAdd={access.canAdd} />
         </Card>
       </AppShell>
     );

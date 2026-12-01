@@ -61,7 +61,9 @@ export async function paymentCalculatorAccess(actor: StaffActor) {
   const now = Date.now();
   if (gate.unlockedUntil && gate.unlockedUntil.getTime() > now) return { step: "unlocked" as const, expiresAt: gate.unlockedUntil.getTime() };
   if (!gate.openedUntil || gate.openedUntil.getTime() <= now) return null;
-  return { step: "challenge" as const, setup: !gate.credentialId };
+  const passkeys = await db.paymentCalculatorPasskey.count({ where: { staffAccountId: actor.accountId } });
+  // Another person or device adds its own passkey with the setup key while one is configured.
+  return { step: "challenge" as const, setup: passkeys === 0, canAdd: !!process.env.PAYMENT_CALCULATOR_ENROLLMENT_KEY };
 }
 
 export async function beginCalculatorPasskey(actor: StaffActor, enrollmentKey: string | null) {
@@ -81,11 +83,13 @@ export async function beginCalculatorPasskey(actor: StaffActor, enrollmentKey: s
     }
     const charged = { attempts: attempts + 1, attemptWindow: sameWindow ? gate.attemptWindow : new Date(now) };
     const challengeUntil = new Date(now + CHALLENGE_MS);
-    if (gate.credentialId) {
+    const passkeys = await tx.paymentCalculatorPasskey.findMany({ where, select: { credentialId: true } });
+    const allowed = passkeys.map((p) => ({ id: p.credentialId }));
+    if (enrollmentKey === null && allowed.length) {
       const options = await generateAuthenticationOptions({
-        rpID: ctx.rpID, allowCredentials: [{ id: gate.credentialId }], userVerification: "required",
+        rpID: ctx.rpID, allowCredentials: allowed, userVerification: "required",
       });
-      await tx.paymentCalculatorGate.update({ where, data: { ...charged, challenge: options.challenge, challengeUntil } });
+      await tx.paymentCalculatorGate.update({ where, data: { ...charged, challenge: options.challenge, challengeUntil, enrolling: false } });
       return { ok: true as const, kind: "authentication" as const, options };
     }
 
@@ -101,9 +105,10 @@ export async function beginCalculatorPasskey(actor: StaffActor, enrollmentKey: s
       userName: actor.staffAccountId,
       userID: new TextEncoder().encode(actor.accountId),
       attestationType: "none",
+      excludeCredentials: allowed, // a device that already holds one does not register twice
       authenticatorSelection: { residentKey: "preferred", userVerification: "required" },
     });
-    await tx.paymentCalculatorGate.update({ where, data: { ...charged, challenge: options.challenge, challengeUntil } });
+    await tx.paymentCalculatorGate.update({ where, data: { ...charged, challenge: options.challenge, challengeUntil, enrolling: true } });
     return { ok: true as const, kind: "registration" as const, options };
   });
 }
@@ -120,32 +125,41 @@ export async function finishCalculatorPasskey(actor: StaffActor, response: Regis
 
     await tx.paymentCalculatorGate.update({ where, data: { challenge: null, challengeUntil: null } });
     const expected = { expectedChallenge: gate.challenge, expectedOrigin: ctx.origin, expectedRPID: ctx.rpID, requireUserVerification: true };
-    let credential;
+    // Database writes stay outside the try: a failed statement aborts the transaction.
+    const passkey = gate.enrolling
+      ? null
+      : await tx.paymentCalculatorPasskey.findFirst({ where: { ...where, credentialId: response.id } });
+    let registered: { credentialId: string; publicKey: Buffer; counter: number } | undefined;
+    let newCounter: number | undefined;
     try {
-      if (gate.credentialId && gate.publicKey) {
-        const result = await verifyAuthenticationResponse({
-          ...expected, response: response as AuthenticationResponseJSON,
-          credential: { id: gate.credentialId, publicKey: new Uint8Array(gate.publicKey), counter: gate.counter },
-        });
-        if (result.verified) credential = { counter: result.authenticationInfo.newCounter };
-      } else if (!gate.credentialId) {
+      if (gate.enrolling) {
         const result = await verifyRegistrationResponse({ ...expected, response: response as RegistrationResponseJSON });
         if (result.verified && result.registrationInfo) {
           const { id, publicKey, counter } = result.registrationInfo.credential;
-          credential = { credentialId: id, publicKey: Buffer.from(publicKey), counter };
+          registered = { credentialId: id, publicKey: Buffer.from(publicKey), counter };
         }
+      } else if (passkey) {
+        const result = await verifyAuthenticationResponse({
+          ...expected, response: response as AuthenticationResponseJSON,
+          credential: { id: passkey.credentialId, publicKey: new Uint8Array(passkey.publicKey), counter: passkey.counter },
+        });
+        if (result.verified) newCounter = result.authenticationInfo.newCounter;
       }
     } catch {
       // Store the outcome alone. Responses and enrollment keys are private.
     }
-    if (!credential) {
+    if (registered) {
+      await tx.paymentCalculatorPasskey.create({ data: { staffAccountId: actor.accountId, ...registered } });
+    } else if (passkey && newCounter !== undefined) {
+      await tx.paymentCalculatorPasskey.update({ where: { id: passkey.id }, data: { counter: newCounter } });
+    } else {
       await audit(tx, actor, "PAYMENT_WORKSHEET_PASSKEY_DENIED");
       return false;
     }
     await tx.paymentCalculatorGate.update({ where, data: {
-      ...credential, openedUntil: null, attempts: 0, attemptWindow: null, unlockedUntil: new Date(Date.now() + ACCESS_MS),
+      openedUntil: null, attempts: 0, attemptWindow: null, enrolling: false, unlockedUntil: new Date(Date.now() + ACCESS_MS),
     } });
-    await audit(tx, actor, gate.credentialId ? "PAYMENT_WORKSHEET_UNLOCKED" : "PAYMENT_WORKSHEET_PASSKEY_ENROLLED");
+    await audit(tx, actor, gate.enrolling ? "PAYMENT_WORKSHEET_PASSKEY_ENROLLED" : "PAYMENT_WORKSHEET_UNLOCKED");
     return true;
   });
 }

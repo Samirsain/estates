@@ -6,14 +6,17 @@ import { Button } from "@/components/ui/button";
 import { PasswordInput } from "@/components/ui/password-input";
 import { beginCalculatorPasskeyAction, finishCalculatorPasskeyAction } from "./actions";
 
-export function PasskeyForm({ setup }: { setup: boolean }) {
+export function PasskeyForm({ setup, canAdd }: { setup: boolean; canAdd: boolean }) {
   const [error, setError] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const [setupKey, setSetupKey] = React.useState("");
+  // Owner, 1 Dec 2026: another person or device registers its own passkey with the setup key.
+  const [adding, setAdding] = React.useState(false);
+  const register = setup || adding;
   return (
     <form className="mt-4 space-y-3" onSubmit={async (event) => {
       event.preventDefault();
-      const key = setup ? setupKey : null;
+      const key = register ? setupKey : null;
       setSetupKey("");
       setBusy(true);
       setError("");
@@ -33,7 +36,7 @@ export function PasskeyForm({ setup }: { setup: boolean }) {
         setBusy(false);
       }
     }}>
-      {setup && (
+      {register && (
         <div className="space-y-1">
           <label htmlFor="worksheet-key" className="block text-sm">One-time setup key</label>
           <PasswordInput id="worksheet-key" value={setupKey} onChange={(e) => setSetupKey(e.target.value)}
@@ -42,8 +45,14 @@ export function PasskeyForm({ setup }: { setup: boolean }) {
       )}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <Button type="submit" disabled={busy} className="w-full">
-        {busy ? "Waiting for passkey…" : setup ? "Register passkey" : "Unlock with passkey"}
+        {busy ? "Waiting for passkey…" : register ? "Register passkey" : "Unlock with passkey"}
       </Button>
+      {!setup && canAdd && (
+        <button type="button" className="w-full text-center text-sm text-muted-foreground underline"
+          onClick={() => { setAdding(!adding); setError(""); setSetupKey(""); }}>
+          {adding ? "Back to unlock" : "New device? Register a passkey"}
+        </button>
+      )}
     </form>
   );
 }

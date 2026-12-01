@@ -370,6 +370,7 @@ model StaffAccount {
   assignedTasks         Task[]        @relation("TaskAssignee")
   assignedLandInquiries LandInquiry[] @relation("LandInquiryAssignee")
   paymentCalculatorGate PaymentCalculatorGate?
+  paymentCalculatorPasskeys PaymentCalculatorPasskey[]
 
   @@index([role, status])
 }
@@ -385,9 +386,22 @@ model PaymentCalculatorGate {
   challengeUntil DateTime?
   attemptWindow  DateTime?
   attempts       Int          @default(0)
-  credentialId   String?      @unique
-  publicKey      Bytes?
+  /// The open challenge registers a new passkey (setup key checked) rather than unlocking.
+  enrolling      Boolean      @default(false)
+}
+
+/// Owner, 1 Dec 2026: one MD account may hold several passkeys (one per
+/// person or device). Each is registered with the setup key.
+model PaymentCalculatorPasskey {
+  id             String       @id @default(uuid())
+  staffAccountId String
+  staffAccount   StaffAccount @relation(fields: [staffAccountId], references: [id], onDelete: Cascade)
+  credentialId   String       @unique
+  publicKey      Bytes
   counter        Int          @default(0)
+  createdAt      DateTime     @default(now())
+
+  @@index([staffAccountId])
 }
 
 model IdempotencyRecord {
