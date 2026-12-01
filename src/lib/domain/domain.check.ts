@@ -307,6 +307,20 @@ const withParking = buildPlcSnapshot(
 );
 assert.equal(withParking.totalPercent.toFixed(4), "4.0000");
 assert.ok(!withParking.components.some((c) => c.category === "PARK_FACING"), "Parking is not a green area");
+
+// Path (owner, 1 Dec 2026) opens its side like Parking. It is no Road: no width
+// band, no green area, and a Road beside it is not a corner.
+const pathSides = [
+  { side: "NORTH", kind: "ROAD", roadWidthFt: "30" },
+  { side: "EAST", kind: "PATH" },
+  { side: "SOUTH", kind: "PLOT" },
+  { side: "WEST", kind: "PLOT" },
+] as const;
+const withPath = buildPlcSnapshot(pathSides, rules);
+// Road 30 = 2, Two side open = 2.
+assert.equal(withPath.totalPercent.toFixed(4), "4.0000");
+assert.deepEqual(locationChargeLabel(pathSides), ["NORTH-EAST TWO SIDE OPEN"]);
+assert.doesNotMatch(derivedFacing(pathSides), /Corner/);
 assert.match(
   withFacility.components.find((c) => c.category === "OPEN_SIDES")!.evidence,
   /North, West open/
@@ -357,12 +371,39 @@ const cornerPlot = buildPlcSnapshot(
     { side: "NORTH", kind: "ROAD", roadWidthFt: "30" },
     { side: "EAST", kind: "PLOT" },
     { side: "SOUTH", kind: "PLOT" },
-    { side: "WEST", kind: "FACILITIES" },
+    { side: "WEST", kind: "ROAD", roadWidthFt: "30" },
   ],
   rulesWithCorner
 );
 assert.equal(cornerPlot.components.find((c) => c.category === "OPEN_SIDES")!.label, "Corner Plot");
 assert.equal(cornerPlot.totalPercent.toFixed(4), "5.5000");
+
+// 1 Dec — a corner is two roads meeting. A park (or any other open side) next
+// to one road is park facing and two side open, never a corner.
+const roadAndPark = [
+  { side: "NORTH", kind: "ROAD", roadWidthFt: "30" },
+  { side: "EAST", kind: "PARK" },
+  { side: "SOUTH", kind: "PLOT" },
+  { side: "WEST", kind: "PLOT" },
+] as const;
+const roadAndParkPlc = buildPlcSnapshot(roadAndPark, rulesWithCorner);
+assert.equal(roadAndParkPlc.components.find((c) => c.category === "OPEN_SIDES")!.label, "Two side open");
+// Road 30 = 2, Two side open = 2, Park facing = 2.
+assert.equal(roadAndParkPlc.totalPercent.toFixed(4), "6.0000");
+assert.doesNotMatch(derivedFacing(roadAndPark), /Corner/);
+assert.equal(
+  buildPlcSnapshot(
+    [
+      { side: "NORTH", kind: "ROAD", roadWidthFt: "30" },
+      { side: "WEST", kind: "FACILITIES" },
+      { side: "EAST", kind: "PLOT" },
+      { side: "SOUTH", kind: "PLOT" },
+    ],
+    rulesWithCorner
+  ).components.find((c) => c.category === "OPEN_SIDES")!.label,
+  "Two side open",
+  "one road and a facility do not make a corner"
+);
 
 const oppositePlot = buildPlcSnapshot(
   [
@@ -2179,7 +2220,8 @@ assert.deepEqual(
     { side: "SOUTH", kind: "PLOT" },
     { side: "WEST", kind: "PLOT" },
   ] as never),
-  ["NORTH-EAST CORNER", "PARK FACING"]
+  ["NORTH-EAST TWO SIDE OPEN", "PARK FACING"],
+  "a park beside the road is park facing, not a corner"
 );
 assert.deepEqual(
   locationChargeLabel([
@@ -2198,7 +2240,7 @@ assert.deepEqual(
     { side: "SOUTH", kind: "PLOT" },
     { side: "WEST", kind: "PLOT" },
   ] as never),
-  ["NORTH-EAST CORNER", "PARK FACING", "PLAYGROUND FACING"]
+  ["NORTH-EAST TWO SIDE OPEN", "PARK FACING", "PLAYGROUND FACING"]
 );
 
 /*
@@ -2218,6 +2260,11 @@ const CATALOGUE = new Set([
   "SOUTH-WEST CORNER",
   "NORTH-SOUTH TWO SIDE OPEN",
   "EAST-WEST TWO SIDE OPEN",
+  // Two adjacent open sides that are not both roads (a park beside a road).
+  "NORTH-EAST TWO SIDE OPEN",
+  "NORTH-WEST TWO SIDE OPEN",
+  "SOUTH-EAST TWO SIDE OPEN",
+  "SOUTH-WEST TWO SIDE OPEN",
   "N-E-S THREE SIDE OPEN",
   "N-W-S THREE SIDE OPEN",
   "E-S-W THREE SIDE OPEN",
