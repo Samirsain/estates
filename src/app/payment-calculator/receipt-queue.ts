@@ -34,6 +34,9 @@ export function pointsForAmount(amount: string, formula: string | null) {
   return worksheetPoints(formula ?? "=AMOUNT", { AMOUNT: value, TOTAL: value, RECEIVED: value }, "AMOUNT");
 }
 
+/** Owner 1 Dec 2026: the one row warning the worksheet shows while typing. */
+export const PAYMENT_EXCEEDS = "The payment exceeds the balance left.";
+
 export function prepareReceipts(drafts: ReceiptDraft[], views: Record<string, CalculatorBookingView>, formula: string | null) {
   const projected = new Map<string, bigint>();
   const seen = new Set<string>();
@@ -54,9 +57,9 @@ export function prepareReceipts(drafts: ReceiptDraft[], views: Record<string, Ca
           const basis = pointUnits(view.tokens);
           const numerator = pointUnits(points) * TOTAL_UNITS;
           units = numerator / basis;
-          if (numerator > available * basis) error = "The payment exceeds the balance left.";
+          if (numerator > available * basis) error = PAYMENT_EXCEEDS;
           else if (!units) error = "The payment is too small to record.";
-        } else if (points) error = "Save this plot's price in New plot price first.";
+        } else if (points) error = "Save this plot's price in Total amt & CM first.";
         // A bank reference is unique across all payments, so one row per reference.
         const ref = draft.reference.replace(/\s+/g, "").toLowerCase();
         if (!error) {
