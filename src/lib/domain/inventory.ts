@@ -78,6 +78,7 @@ export type BoundaryKind =
   | "PARK"
   | "PLAYGROUND"
   | "PARKING"
+  | "PATH"
   | "FACILITIES"
   | "PUBLIC_UTILITY"
   | "OTHER";
@@ -164,18 +165,30 @@ const THREE_SIDE_OPEN: Record<BoundarySide, string> = {
   SOUTH: "E-N-W THREE SIDE OPEN",
 };
 
-function openSidesLabel(open: ReadonlySet<BoundarySide>): string {
+/**
+ * A corner is two roads meeting: one North/South and one East/West. Roads on
+ * opposite sides are a through Plot, and a park or any other open side beside a
+ * road is facing that thing — neither is a corner.
+ */
+function roadsMeet(boundaries: readonly Boundary[]): boolean {
+  const roads = new Set(boundaries.filter((b) => b.kind === "ROAD").map((b) => b.side));
+  return (roads.has("NORTH") || roads.has("SOUTH")) && (roads.has("EAST") || roads.has("WEST"));
+}
+
+function openSidesLabel(open: ReadonlySet<BoundarySide>, corner: boolean): string {
   switch (open.size) {
     case 0:
       return "NO OPEN SIDE";
     case 1:
       return `${[...open][0]} FACING`;
     case 2: {
-      // Two opposite sides are a through Plot; two adjacent ones are a corner,
-      // and a corner is always named North or South first.
+      // Two opposite sides are a through Plot; two adjacent roads are a corner,
+      // named North or South first; two adjacent open sides that are not both
+      // roads (a park beside the road) are simply two side open.
       if (open.has("NORTH") && open.has("SOUTH")) return "NORTH-SOUTH TWO SIDE OPEN";
       if (open.has("EAST") && open.has("WEST")) return "EAST-WEST TWO SIDE OPEN";
-      return `${open.has("NORTH") ? "NORTH" : "SOUTH"}-${open.has("EAST") ? "EAST" : "WEST"} CORNER`;
+      const pair = `${open.has("NORTH") ? "NORTH" : "SOUTH"}-${open.has("EAST") ? "EAST" : "WEST"}`;
+      return corner ? `${pair} CORNER` : `${pair} TWO SIDE OPEN`;
     }
     case 3: {
       const closed = (["NORTH", "EAST", "SOUTH", "WEST"] as const).find((s) => !open.has(s));
@@ -192,7 +205,7 @@ function openSidesLabel(open: ReadonlySet<BoundarySide>): string {
  */
 export function locationChargeLabel(boundaries: readonly Boundary[]): string[] {
   const open = new Set(boundaries.filter((b) => isOpenSide(b.kind)).map((b) => b.side));
-  const lines = [openSidesLabel(open)];
+  const lines = [openSidesLabel(open, roadsMeet(boundaries))];
   if (boundaries.some((b) => b.kind === "PARK")) lines.push("PARK FACING");
   if (boundaries.some((b) => b.kind === "PLAYGROUND")) lines.push("PLAYGROUND FACING");
   return lines;
@@ -492,19 +505,10 @@ export function buildPlcSnapshot(
     widestRoad,
     widestRoad === null ? "" : `${sides(roads)} — widest road ${widestRoad.toString()} ft`
   );
-  let openSidesCount = open.length > 0 ? new D(open.length) : null;
-  if (open.length === 2) {
-    const s1 = open[0].side;
-    const s2 = open[1].side;
-    const opposite =
-      (s1 === "NORTH" && s2 === "SOUTH") ||
-      (s1 === "SOUTH" && s2 === "NORTH") ||
-      (s1 === "EAST" && s2 === "WEST") ||
-      (s1 === "WEST" && s2 === "EAST");
-    if (!opposite) {
-      openSidesCount = new D("2.5");
-    }
-  }
+  // Two open sides that are two roads meeting are the Corner Plot band (2.5);
+  // two opposite roads, or a road with a park beside it, stay Two side open.
+  const openSidesCount =
+    open.length === 0 ? null : open.length === 2 && roadsMeet(boundaries) ? new D("2.5") : new D(open.length);
   chargeBand("OPEN_SIDES", openSidesCount, open.length > 0 ? `${sides(open)} open` : "");
 
   /** Park and Playground facing are a single combined green-area PLC category — charged once if any side qualifies. */
@@ -711,11 +715,7 @@ export function derivedFacing(boundaries: readonly Boundary[]): string {
   if (roads.length > 0) {
     parts.push(`${roads.map((r) => title(r.side)).join(" / ")} road facing`);
   }
-  // A corner is two roads meeting: one North/South and one East/West. Roads on
-  // opposite sides are "two side open", as the location charge already says.
-  const sides = new Set(roads.map((r) => r.side));
-  const corner = (sides.has("NORTH") || sides.has("SOUTH")) && (sides.has("EAST") || sides.has("WEST"));
-  if (corner) parts.push("Corner");
+  if (roadsMeet(boundaries)) parts.push("Corner");
   if (boundaries.some((b) => b.kind === "PARK")) parts.push("Park facing");
   if (boundaries.some((b) => b.kind === "PLAYGROUND")) parts.push("Playground facing");
 

@@ -16,6 +16,7 @@ export const BOUNDARY_KIND_LABEL: Record<string, string> = {
   PARK: "Park / Playground",
   PLAYGROUND: "Park / Playground",
   PARKING: "Parking",
+  PATH: "Path",
   FACILITIES: "Facilities",
   PUBLIC_UTILITY: "Public Utility",
   OTHER: "Other Land",
