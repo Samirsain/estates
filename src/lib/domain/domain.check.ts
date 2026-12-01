@@ -115,6 +115,8 @@ import {
   validateSchedule,
   validateScheduleRevision,
   validateShares,
+  paidInstalment,
+  carryReceived,
   type Check,
 } from "./booking.ts";
 import { percentInputError } from "./booking.ts";
@@ -786,7 +788,8 @@ assert.match(
 
 /* ------------------------------------------------------- schedule revision */
 
-// Received portions stay locked; only the unpaid remainder may move (PRD §10.2).
+// Owner 1 Dec 2026: everything received becomes instalment 1, fixed; only the
+// unpaid remainder is split, combined or moved after it (PRD §10.2).
 const partlyPaid = [line(1, "30", "2026-08-19", "30"), line(2, "40", "2026-09-19"), line(3, "30", "2026-10-19")];
 
 // Splitting and moving the unpaid 70% is allowed.
@@ -800,15 +803,10 @@ assert.deepEqual(
 );
 // Combining the unpaid portion into one instalment is allowed.
 assert.deepEqual(
-  validateScheduleRevision(
-    partlyPaid,
-    [line(1, "30", "2026-08-19", "30"), line(2, "70", "2026-12-19")],
-    bookingDate
-  ),
+  validateScheduleRevision(partlyPaid, [line(1, "30", "2026-08-19", "30"), line(2, "70", "2026-12-19")], bookingDate),
   { ok: true }
 );
-// A part-received instalment may still be reshaped around its receipt: the
-// unpaid remainder inside it is exactly what may be moved (PRD §10.2).
+// A part-received instalment splits: instalment 1 is the 40% received, the 30% left inside it moves after.
 const halfPaid = [line(1, "70", "2026-08-19", "40"), line(2, "30", "2026-09-19")];
 assert.deepEqual(
   validateScheduleRevision(
@@ -819,62 +817,59 @@ assert.deepEqual(
   { ok: true },
   "the unpaid 30% inside a part-received instalment can be moved out"
 );
-// Its due date may move with the remainder, but never before the Booking Date.
+// Money received over two instalments is gathered into instalment 1.
+const spread = [line(1, "30", "2026-08-19", "30"), line(2, "40", "2026-09-19", "10"), line(3, "30", "2026-10-19")];
 assert.deepEqual(
-  validateScheduleRevision(
-    partlyPaid,
-    [line(1, "30", "2026-08-19", "30"), line(2, "70", "2026-11-19")],
-    bookingDate
-  ),
+  validateScheduleRevision(spread, [line(1, "40", "2026-09-19", "40"), line(2, "60", "2026-11-19")], bookingDate),
   { ok: true }
+);
+// Instalment 1 cannot be anything but what has been received.
+assert.match(
+  asReason(validateScheduleRevision(halfPaid, [line(1, "70", "2026-08-19", "40"), line(2, "30", "2026-09-19")], bookingDate)),
+  /Instalment 1 is the 40% already received and cannot be changed/
+);
+assert.match(
+  asReason(validateScheduleRevision(spread, [line(1, "30", "2026-08-19", "30"), line(2, "70", "2026-11-19", "10")], bookingDate)),
+  /Instalment 1 is the 40% already received/
 );
 // Scheduling less than what an instalment has received is refused.
 assert.match(
   asReason(
-    validateScheduleRevision(
-      partlyPaid,
-      [line(1, "20", "2026-08-19", "30"), line(2, "80", "2026-11-19")],
-      bookingDate
-    )
+    validateScheduleRevision(partlyPaid, [line(1, "20", "2026-08-19", "30"), line(2, "80", "2026-11-19")], bookingDate)
   ),
   /credited beyond the percentage it schedules/
 );
-// A receipt can never be dropped or removed.
+// A receipt can never be dropped.
 assert.match(
   asReason(validateScheduleRevision(partlyPaid, [line(2, "100", "2026-11-19")], bookingDate)),
-  /cannot be removed/
+  /must preserve the 30% already received/
 );
 assert.match(
-  asReason(
-    validateScheduleRevision(
-      partlyPaid,
-      [line(1, "30", "2026-08-19"), line(2, "70", "2026-11-19")],
-      bookingDate
-    )
-  ),
-  /must be preserved/
+  asReason(validateScheduleRevision(partlyPaid, [line(1, "30", "2026-08-19"), line(2, "70", "2026-11-19")], bookingDate)),
+  /must preserve the 30% already received/
 );
 // Already received + revised unpaid still totals exactly 100%.
 assert.match(
-  asReason(
-    validateScheduleRevision(
-      halfPaid,
-      [line(1, "40", "2026-08-19", "40"), line(2, "30", "2026-09-19")],
-      bookingDate
-    )
-  ),
+  asReason(validateScheduleRevision(halfPaid, [line(1, "40", "2026-08-19", "40"), line(2, "30", "2026-09-19")], bookingDate)),
   /exactly 100%, found 70.0000%/
 );
-// Already received + revised unpaid must still total exactly 100%.
 assert.match(
-  asReason(
-    validateScheduleRevision(
-      partlyPaid,
-      [line(1, "30", "2026-08-19", "30"), line(2, "60", "2026-11-19")],
-      bookingDate
-    )
-  ),
+  asReason(validateScheduleRevision(partlyPaid, [line(1, "30", "2026-08-19", "30"), line(2, "60", "2026-11-19")], bookingDate)),
   /exactly 100%/
+);
+// A worksheet receipt has eight places: instalment 1 keeps four, the millionths sit on instalment 2.
+assert.equal(paidInstalment("33.33333333").toString(), "33.3333");
+assert.equal(paidInstalment("0.00009").toString(), "0", "under 0.0001% fixes no instalment");
+const carried = carryReceived([line(1, "33.3333", "2026-08-19"), line(2, "66.6667", "2026-12-19")], "33.33333333");
+assert.deepEqual([...carried], [[1, "33.33330000"], [2, "0.00003333"]], "received is laid oldest first");
+assert.deepEqual([...carryReceived([line(1, "100", "2026-08-19")], "0")], [], "nothing received, nothing carried");
+assert.deepEqual(
+  validateScheduleRevision(
+    [line(1, "100", "2026-08-19", "33.33333333")],
+    [line(1, "33.3333", "2026-08-19", "33.3333"), line(2, "66.6667", "2026-12-19", "0.00003333")],
+    bookingDate
+  ),
+  { ok: true }
 );
 
 /* --------------------------------------------------- instalment statuses */

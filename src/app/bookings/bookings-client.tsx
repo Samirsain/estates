@@ -100,6 +100,7 @@ import {
   type ScheduleRowInput,
 } from "./actions";
 import { RemarkSelect } from "@/components/ui/remark-select";
+import { fromUnits, toUnits } from "@/lib/domain/payment-percent";
 
 export type BookingRowView = {
   id: string;
@@ -3368,6 +3369,45 @@ function ScheduleEditor({
   );
 }
 
+/** Exact to eight places: a worksheet receipt like 33.33333333% does not survive floats. */
+const percentUnits = (percent: string) => {
+  try { return toUnits(percent); } catch { return toUnits(Number(percent).toFixed(8)); }
+};
+const FOUR_PLACES = 10_000n; // eight-place units per 0.0001%
+
+/**
+ * Revise opens with the received money as one fixed instalment 1 (owner, 1 Dec
+ * 2026), due on the day it was last received (never before the Booking Date),
+ * then each live instalment's unpaid part on its own due date.
+ */
+function paidFirst(
+  instalments: readonly { seq: number; scheduled: string; received: string; dueDate: string; receivedOn: string | null }[],
+  bookingDay: string
+) {
+  const lines = [...instalments].sort((a, b) => a.seq - b.seq);
+  const receivedUnits = lines.reduce((sum, i) => sum + percentUnits(i.received), 0n);
+  const paid = (receivedUnits / FOUR_PLACES) * FOUR_PLACES;
+  const unchanged = {
+    rows: lines.map((i) => ({ seq: i.seq, percent: i.scheduled, dueDate: i.dueDate.slice(0, 10) })),
+    received: new Map(lines.filter((i) => Number(i.received) > 0).map((i) =>
+      [i.seq, { percent: i.received, on: i.receivedOn, full: Number(i.received) >= Number(i.scheduled) }] as const)),
+  };
+  if (paid <= 0n) return unchanged;
+
+  const lastOn = lines.map((i) => i.receivedOn).filter((on): on is string => !!on).sort().at(-1);
+  const paidDay = lastOn ? istDay(new Date(lastOn)) : lines[0]?.dueDate.slice(0, 10) ?? bookingDay;
+  const rows: ScheduleRowInput[] = [{ seq: 1, percent: fromUnits(paid), dueDate: paidDay < bookingDay ? bookingDay : paidDay }];
+  // Each instalment's share of the schedule above the paid part, in order.
+  let before = 0n;
+  for (const i of lines) {
+    const after = before + percentUnits(i.scheduled);
+    const unpaid = after - (before > paid ? before : paid);
+    if (unpaid > 0n) rows.push({ seq: rows.length + 1, percent: fromUnits(unpaid), dueDate: i.dueDate.slice(0, 10) });
+    before = after;
+  }
+  return { rows, received: new Map([[1, { percent: fromUnits(paid), on: lastOn ?? null, full: true }]]) };
+}
+
 function ScheduleDialog({
   row,
   detail,
@@ -3382,19 +3422,13 @@ function ScheduleDialog({
   onSubmit: (schedule: ScheduleRowInput[], reason: string) => void;
 }) {
   const live = detail?.scheduleVersions.find((s) => s.status === "ACTIVE");
-  const [schedule, setSchedule] = React.useState<ScheduleRowInput[]>(
-    (live?.instalments ?? []).map((i) => ({
-      seq: i.seq,
-      percent: i.scheduled,
-      dueDate: i.dueDate.slice(0, 10),
-    }))
-  );
+  // Owner 1 Dec 2026: what has been received opens as instalment 1, fixed (to the
+  // four places a schedule stores, as the server requires); the unpaid rest
+  // follows with its own due dates, to split, combine or move.
+  const [opening] = React.useState(() => paidFirst(live?.instalments ?? [], row.bookingDate.slice(0, 10)));
+  const [schedule, setSchedule] = React.useState<ScheduleRowInput[]>(opening.rows);
   const today = istDay(new Date());
-  const received = new Map(
-    (live?.instalments ?? [])
-      .filter((i) => Number(i.received) > 0)
-      .map((i) => [i.seq, { percent: i.received, on: i.receivedOn, full: Number(i.received) >= Number(i.scheduled) }] as const)
-  );
+  const received = opening.received;
 
   return (
     <Modal

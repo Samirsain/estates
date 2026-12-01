@@ -1155,7 +1155,8 @@ export async function loadBookingDetail(bookingId: string) {
         received: i.receivedPercent.toString(),
         remaining: i.scheduledPercent.sub(i.receivedPercent).toString(),
         dueDate: i.dueDate.toISOString(),
-        receivedOn: receivedOnBySeq.get(i.seq)?.toISOString() ?? null,
+        // Only where money sits now: a revision gathers it onto instalment 1 (owner, 1 Dec 2026).
+        receivedOn: i.receivedPercent.gt(0) ? receivedOnBySeq.get(i.seq)?.toISOString() ?? null : null,
         // Derived here so Upcoming / Received / Overdue comes from the one rule
         // rather than being re-implemented in the browser (PRD §10.1).
         status: instalmentStatus({
