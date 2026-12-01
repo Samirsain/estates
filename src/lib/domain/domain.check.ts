@@ -45,6 +45,7 @@ import {
   validatePlcComponents,
   type PlcComponentRule,
   locationChargeLabel,
+  isOpenSide,
   canEditPlotDetails,
   canSetRestriction,
 } from "./inventory.ts";
@@ -236,18 +237,19 @@ const threeOpen = buildPlcSnapshot(
     { side: "NORTH", kind: "ROAD", roadWidthFt: "40" },
     { side: "EAST", kind: "ROAD", roadWidthFt: "30" },
     { side: "SOUTH", kind: "PARK" },
-    { side: "WEST", kind: "PLOT" },
+    { side: "WEST", kind: "FACILITIES" },
   ],
   rules
 );
 const openSides = threeOpen.components.filter((c) => c.category === "OPEN_SIDES");
 assert.equal(openSides.length, 1);
 assert.equal(openSides[0].label, "Three side open");
-// Road 40-59 = 3, Three side open = 4, Park facing = 2.
+// Road 40-59 = 3, Three side open = 4, Park facing = 2. The park is faced, so
+// the three open sides are the two roads and the facility.
 assert.equal(threeOpen.totalPercent.toFixed(4), "9.0000");
 
 // The snapshot names the sides that qualified (PLC spec §7.1).
-assert.match(openSides[0].evidence, /North, East, South open/);
+assert.match(openSides[0].evidence, /North, East, West open/);
 assert.match(threeOpen.components.find((c) => c.category === "PARK_FACING")!.evidence, /South facing/);
 
 // Park and playground are one combined green-area category, charged once.
@@ -258,7 +260,9 @@ const both = buildPlcSnapshot(
   ],
   rules
 );
-assert.equal(both.totalPercent.toFixed(4), "4.0000"); // 2 open + 2 green area, not 2 + 1.5
+// The green area once, at 2 — not 2 + 1.5 — and no open-sides charge: a park
+// or playground is faced, not open (owner, 1 Dec 2026).
+assert.equal(both.totalPercent.toFixed(4), "2.0000");
 
 // A Project may configure the green area under either category name. Charging
 // it depended on the category the rule happened to carry, so a version that
@@ -349,7 +353,7 @@ const mixedNeighbours = buildPlcSnapshot(
   [
     { side: "NORTH", kind: "ROAD", roadWidthFt: "40" },
     { side: "EAST", kind: "COMMERCIAL" },
-    { side: "SOUTH", kind: "PARK" },
+    { side: "SOUTH", kind: "PUBLIC_UTILITY" },
     { side: "WEST", kind: "PLOT" },
   ],
   rules
@@ -357,8 +361,8 @@ const mixedNeighbours = buildPlcSnapshot(
 const mixedOpen = mixedNeighbours.components.find((c) => c.category === "OPEN_SIDES")!;
 assert.equal(mixedOpen.label, "Two side open");
 assert.match(mixedOpen.evidence, /North, South open/, "Commercial and Plot both close their side");
-// Road 40-59 = 3, Two side open = 2, Park facing = 2.
-assert.equal(mixedNeighbours.totalPercent.toFixed(4), "7.0000");
+// Road 40-59 = 3, Two side open = 2.
+assert.equal(mixedNeighbours.totalPercent.toFixed(4), "5.0000");
 
 // Test distinct Corner Plot (2.5) vs Two Side Open (2) rules:
 const rulesWithCorner: PlcComponentRule[] = [
@@ -378,8 +382,9 @@ const cornerPlot = buildPlcSnapshot(
 assert.equal(cornerPlot.components.find((c) => c.category === "OPEN_SIDES")!.label, "Corner Plot");
 assert.equal(cornerPlot.totalPercent.toFixed(4), "5.5000");
 
-// 1 Dec — a corner is two roads meeting. A park (or any other open side) next
-// to one road is park facing and two side open, never a corner.
+// 1 Dec — a corner is two roads meeting, and a park is faced, not open: a
+// Road with a park beside it is that road's facing plus Park facing, never a
+// corner and never two side open (owner, S-25: Road North, Park South).
 const roadAndPark = [
   { side: "NORTH", kind: "ROAD", roadWidthFt: "30" },
   { side: "EAST", kind: "PARK" },
@@ -387,10 +392,19 @@ const roadAndPark = [
   { side: "WEST", kind: "PLOT" },
 ] as const;
 const roadAndParkPlc = buildPlcSnapshot(roadAndPark, rulesWithCorner);
-assert.equal(roadAndParkPlc.components.find((c) => c.category === "OPEN_SIDES")!.label, "Two side open");
-// Road 30 = 2, Two side open = 2, Park facing = 2.
-assert.equal(roadAndParkPlc.totalPercent.toFixed(4), "6.0000");
+assert.ok(!roadAndParkPlc.components.some((c) => c.category === "OPEN_SIDES"), "one open side has no band");
+// Road 30 = 2, Park facing = 2.
+assert.equal(roadAndParkPlc.totalPercent.toFixed(4), "4.0000");
 assert.doesNotMatch(derivedFacing(roadAndPark), /Corner/);
+const s25 = [
+  { side: "NORTH", kind: "ROAD", roadWidthFt: "150" },
+  { side: "SOUTH", kind: "PARK" },
+  { side: "EAST", kind: "PLOT" },
+  { side: "WEST", kind: "PLOT" },
+] as const;
+assert.deepEqual(locationChargeLabel(s25), ["NORTH FACING", "PARK FACING"]);
+assert.equal(isOpenSide("PLAYGROUND"), false, "a playground is faced, not open");
+assert.equal(isOpenSide("PARKING"), true, "Parking still opens its side (owner, 23 Nov)");
 assert.equal(
   buildPlcSnapshot(
     [
@@ -629,7 +643,8 @@ assert.match(
 );
 assert.match(
   derivedFacing([{ side: "NORTH", kind: "PARK" }, { side: "SOUTH", kind: "PLAYGROUND" }]),
-  /Park facing · Playground facing · 2 open sides/
+  /Park facing · Playground facing · 0 open sides/,
+  "a park or playground is faced, not open (owner, 1 Dec 2026)"
 );
 assert.match(
   derivedFacing([{ side: "NORTH", kind: "OTHER" }, { side: "SOUTH", kind: "PLOT" }]),
@@ -2220,9 +2235,10 @@ assert.deepEqual(
     { side: "SOUTH", kind: "PLOT" },
     { side: "WEST", kind: "PLOT" },
   ] as never),
-  ["NORTH-EAST TWO SIDE OPEN", "PARK FACING"],
-  "a park beside the road is park facing, not a corner"
+  ["NORTH FACING", "PARK FACING"],
+  "a park beside the road is park facing: not a corner, not two side open"
 );
+// Nothing open but a playground: the green line alone, not "NO OPEN SIDE" too.
 assert.deepEqual(
   locationChargeLabel([
     { side: "NORTH", kind: "PLAYGROUND" },
@@ -2230,7 +2246,7 @@ assert.deepEqual(
     { side: "SOUTH", kind: "PLOT" },
     { side: "WEST", kind: "PLOT" },
   ] as never),
-  ["NORTH FACING", "PLAYGROUND FACING"]
+  ["PLAYGROUND FACING"]
 );
 // A Plot on both keeps both lines, in catalogue order.
 assert.deepEqual(
@@ -2240,7 +2256,7 @@ assert.deepEqual(
     { side: "SOUTH", kind: "PLOT" },
     { side: "WEST", kind: "PLOT" },
   ] as never),
-  ["NORTH-EAST TWO SIDE OPEN", "PARK FACING", "PLAYGROUND FACING"]
+  ["PARK FACING", "PLAYGROUND FACING"]
 );
 
 /*
@@ -2260,7 +2276,8 @@ const CATALOGUE = new Set([
   "SOUTH-WEST CORNER",
   "NORTH-SOUTH TWO SIDE OPEN",
   "EAST-WEST TWO SIDE OPEN",
-  // Two adjacent open sides that are not both roads (a park beside a road).
+  // Two adjacent open sides that are not both roads (Parking, a Path or a
+  // Facility beside a road).
   "NORTH-EAST TWO SIDE OPEN",
   "NORTH-WEST TWO SIDE OPEN",
   "SOUTH-EAST TWO SIDE OPEN",
@@ -2274,20 +2291,23 @@ const CATALOGUE = new Set([
 const produced = new Set<string>();
 for (let mask = 0; mask < 16; mask++) {
   for (const green of [false, true]) {
-    // A green side is an open side, so the park goes on the first side this
-    // mask already opens — a Plot closed on all four has no green twin.
-    const firstOpen = [0, 1, 2, 3].find((i) => mask & (1 << i));
+    // A green side is faced, not open (owner, 1 Dec 2026), so the park goes on
+    // the first side this mask leaves closed — a Plot open on all four has no
+    // green twin.
+    const firstClosed = [0, 1, 2, 3].find((i) => !(mask & (1 << i)));
+    if (green && firstClosed === undefined) continue;
     const boundaries = SIDES.map((side, i) => ({
       side,
-      kind: mask & (1 << i) ? (green && i === firstOpen ? "PARK" : "ROAD") : "PLOT",
+      kind: mask & (1 << i) ? "ROAD" : green && i === firstClosed ? "PARK" : "PLOT",
     }));
     const lines = locationChargeLabel(boundaries as never);
-    assert.ok(CATALOGUE.has(lines[0]), `${lines[0]} is not in the catalogue`);
-    if (lines.length > 1) assert.equal(lines[1], "PARK FACING");
+    const position = lines.filter((line) => line !== "PARK FACING");
+    if (position.length) assert.ok(CATALOGUE.has(position[0]), `${position[0]} is not in the catalogue`);
+    assert.equal(lines.includes("PARK FACING"), green, "the park adds its own line and nothing else");
     produced.add(lines.join(" / "));
   }
 }
-assert.equal(produced.size, 31, "fifteen named positions plus the closed Plot, each with a green twin");
+assert.equal(produced.size, 31, "fifteen named positions plus the closed Plot, each but the four-side-open one with a green twin");
 
 /* ------------------------------------------ what a committed Plot still allows */
 

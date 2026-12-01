@@ -20,7 +20,7 @@ import { notFound } from "next/navigation";
 import { Box, ChevronDown, Layers, Map as MapIcon, MapPin } from "lucide-react";
 import { db } from "@/lib/db";
 import { formatPlotSize, formatQuantity } from "@/lib/tasks";
-import { isOpenSide, locationChargeLabel } from "@/lib/domain/inventory";
+import { locationChargeLabel } from "@/lib/domain/inventory";
 import { plotSides } from "@/components/plot-shape";
 import { publicPlotStatus } from "@/lib/domain/public-portal";
 import { siteLayout } from "@/lib/project-layouts";
@@ -118,7 +118,7 @@ export default async function PublicProjectPage({ params }: { params: Promise<{ 
               ? {
                   widthFt: plot.widthFt.toString(),
                   lengthFt: plot.lengthFt.toString(),
-                  sides: plotSides(plot.boundaries.map((b) => ({ ...b, open: isOpenSide(b.kind) }))),
+                  sides: plotSides(plot.boundaries),
                 }
               : null,
         },

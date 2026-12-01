@@ -334,7 +334,8 @@ async function main() {
     where: { holds: { some: { id: hold.holdId } } },
   });
   // Road 30 ft band = 2 (charged once for two Road sides), Park facing = 1.5,
-  // and three open sides clears the two-side band = 1.
+  // and the two roads meeting clear the two-side band = 1 — the park is faced,
+  // not a third open side (owner, 1 Dec 2026).
   const expectedTotal = 4.5;
   assert.equal(
     Number(frozen.totalPercent),

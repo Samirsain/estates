@@ -27,7 +27,6 @@ import {
   displayStatus,
   humaniseRestriction,
   buildPlcSnapshot,
-  isOpenSide,
   locationChargeLabel,
   shortSides,
 } from "@/lib/domain/inventory";
@@ -832,7 +831,7 @@ export default async function PlotDetailPage({ params }: { params: Promise<{ plo
                 plotNumber={plot.plotNumber}
                 widthFt={plot.widthFt.toString()}
                 lengthFt={plot.lengthFt.toString()}
-                sides={plotSides(plot.boundaries.map((b) => ({ ...b, open: isOpenSide(b.kind) })))}
+                sides={plotSides(plot.boundaries)}
               />
             ) : (
               <p className="py-2 text-center text-xs text-muted-foreground">An irregular Plot has no sides to draw.</p>
