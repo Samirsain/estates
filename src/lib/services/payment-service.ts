@@ -6,6 +6,7 @@ import { selfReviewRefused } from "@/lib/security/permissions";
 import { Prisma } from "@prisma/client";
 import {
   allocatePayment,
+  carryReceived,
   assertProcessFree,
   instalmentStatus,
   isPaymentComplete,
@@ -802,8 +803,12 @@ export async function reviseSchedule(args: {
       });
       if (pending) blocked("A schedule revision is already waiting for the Accounts decision.");
 
-      const carryForward = new Map(
-        current.instalments.map((i) => [i.seq, i.receivedPercent.toString()] as const)
+      // Owner 1 Dec 2026: the received money is laid oldest first, so all of it
+      // sits on instalment 1 — which the revision must make exactly that (fixed).
+      const receivedTotal = current.instalments.reduce((sum, i) => sum.add(i.receivedPercent), new D(0));
+      const carryForward = carryReceived(
+        args.lines.map((line) => ({ seq: line.seq, scheduledPercent: line.percent, dueDate: line.dueDate })),
+        receivedTotal
       );
       const proposed: ScheduleLine[] = args.lines.map((line) => ({
         seq: line.seq,
@@ -899,24 +904,20 @@ export async function decideScheduleRevision(args: {
           // Received money is carried again now. A payment confirmed while this
           // waited landed on the live schedule only, and approval made the copy
           // taken at submission live: the money vanished from the instalments.
-          const receivedNow = new Map(current.instalments.map((i) => [i.seq, i.receivedPercent] as const));
+          // Laid oldest first again (owner, 1 Dec 2026), as at submission: money
+          // received since then fills the instalments after the paid instalment 1.
+          const total = current.instalments.reduce((sum, i) => sum.add(i.receivedPercent), new D(0));
+          const carry = carryReceived(toLines(pending.instalments), total);
           let carried = new D(0);
           for (const line of pending.instalments) {
-            const got = receivedNow.get(line.seq) ?? new D(0);
-            if (got.gt(line.scheduledPercent)) {
-              blocked(
-                `Instalment ${line.seq} has received ${got.toString()}% since this revision was submitted, ` +
-                  `more than the ${line.scheduledPercent.toString()}% it schedules. Reject it and revise again.`
-              );
-            }
+            const got = new D(carry.get(line.seq) ?? 0);
             if (!got.eq(line.receivedPercent)) {
               await tx.paymentInstalment.update({ where: { id: line.id }, data: { receivedPercent: got.toFixed(PAYMENT_PLACES) } });
             }
             carried = carried.add(got);
           }
-          const total = current.instalments.reduce((sum, i) => sum.add(i.receivedPercent), new D(0));
           if (!carried.eq(total)) {
-            blocked("Money was received on an instalment this revision removes. Reject it and revise again.");
+            blocked("This revision schedules less than has been received. Reject it and revise again.");
           }
           await tx.paymentScheduleVersion.update({
             where: { id: current.id },

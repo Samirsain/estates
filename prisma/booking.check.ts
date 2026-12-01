@@ -490,8 +490,8 @@ async function main() {
 
   /* -------------------------------------------- schedule revision workflow */
 
-  // PRD §10.2 — a receipt can never be dropped out of the schedule.
-  await expectBlocked(/cannot be removed/, () =>
+  // Owner 1 Dec 2026 — the 70% received is instalment 1, fixed; it cannot be dropped or reshaped.
+  await expectBlocked(/Instalment 1 is the 70% already received/, () =>
     reviseSchedule({
       idempotencyKey: key(),
       actorRef: CRM,
@@ -511,9 +511,8 @@ async function main() {
     actorRole: "CRM",
     bookingId,
     lines: [
-      { seq: 1, percent: "30", dueDate: today },
-      { seq: 2, percent: "40", dueDate: day(45) },
-      { seq: 3, percent: "30", dueDate: day(75) },
+      { seq: 1, percent: "70", dueDate: today },
+      { seq: 2, percent: "30", dueDate: day(75) },
     ],
     reason: "Buyer requested a longer runway on the unpaid portion.",
   });
@@ -530,8 +529,9 @@ async function main() {
     include: { instalments: { orderBy: { seq: "asc" } } },
   });
   assert.equal(live.version, 2);
-  assert.equal(live.instalments[0].receivedPercent.toFixed(0), "30", "received portions carry forward locked");
-  assert.equal(live.instalments[1].receivedPercent.toFixed(0), "40", "the corrected receipt stays allocated");
+  assert.equal(live.instalments[0].scheduledPercent.toFixed(0), "70", "instalment 1 is the money received");
+  assert.equal(live.instalments[0].receivedPercent.toFixed(0), "70", "all received money carries forward onto it");
+  assert.equal(live.instalments[1].receivedPercent.toFixed(0), "0", "the unpaid 30% follows it");
   assert.equal(
     await db.paymentScheduleVersion.count({ where: { bookingId, status: "SUPERSEDED" } }),
     1,

@@ -116,30 +116,42 @@ export function validateScheduleRevision(
   const base = validateSchedule(proposed, bookingDate);
   if (!base.ok) return base;
 
-  // What is locked is the received amount, not the whole instalment: the unpaid
-  // remainder sitting inside a part-received instalment is exactly what CRM may
-  // split, combine or move. `validateSchedule` already refuses to schedule less
-  // than an instalment has received.
-  let alreadyReceived = new D(0);
-  for (const line of current) {
-    const got = received(line);
-    alreadyReceived = alreadyReceived.add(got);
-    if (got.lte(0)) continue;
-
-    const match = proposed.find((p) => p.seq === line.seq);
-    if (!match) {
-      return fail(`Instalment ${line.seq} already carries a received portion and cannot be removed.`);
-    }
-    if (!received(match).eq(got)) {
-      return fail(`Instalment ${line.seq} carries a received portion that must be preserved.`);
-    }
-  }
-
+  // Owner 1 Dec 2026: everything received so far becomes instalment 1, fixed;
+  // only the unpaid remainder is split, combined or moved after it. The money
+  // itself is laid oldest first (`carryReceived`), so none is ever dropped.
+  const alreadyReceived = current.reduce((sum, line) => sum.add(received(line)), new D(0));
   const carried = proposed.reduce((sum, line) => sum.add(received(line)), new D(0));
   if (!carried.eq(alreadyReceived)) {
     return fail(`The revision must preserve the ${alreadyReceived.toString()}% already received.`);
   }
+  const paid = paidInstalment(alreadyReceived);
+  if (paid.gt(0) && !scheduled(bySeq(proposed)[0]).eq(paid)) {
+    return fail(`Instalment 1 is the ${paid.toString()}% already received and cannot be changed.`);
+  }
   return OK;
+}
+
+/**
+ * Owner 1 Dec 2026 — on a revision, instalment 1 is what has been received, to
+ * the four places a schedule stores. The few millionths a worksheet payment
+ * carries beyond them are received on instalment 2.
+ */
+export function paidInstalment(receivedTotal: Numeric): Decimal {
+  return new D(receivedTotal).toDecimalPlaces(PERCENT_PLACES, D.ROUND_DOWN);
+}
+
+/** Received money laid over a schedule oldest instalment first, as payments are (PRD §12.1). */
+export function carryReceived(lines: readonly ScheduleLine[], receivedTotal: Numeric): Map<number, string> {
+  let left = new D(receivedTotal);
+  const carry = new Map<number, string>();
+  for (const line of bySeq(lines)) {
+    if (left.lte(0)) break;
+    if (scheduled(line).lte(0)) continue;
+    const take = scheduled(line).lt(left) ? scheduled(line) : left;
+    carry.set(line.seq, take.toFixed(PAYMENT_PLACES));
+    left = left.sub(take);
+  }
+  return carry;
 }
 
 /**
