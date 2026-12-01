@@ -6,7 +6,7 @@ import { formatDimension, formatQuantity } from "@/lib/tasks";
 
 export const SIDES = ["NORTH", "EAST", "SOUTH", "WEST"] as const;
 export type Side = (typeof SIDES)[number];
-export type PlotSides = Partial<Record<Side, { label: string; open: boolean }>>;
+export type PlotSides = Partial<Record<Side, { label: string; road: boolean }>>;
 
 export const BOUNDARY_KIND_LABEL: Record<string, string> = {
   ROAD: "Road",
@@ -29,7 +29,6 @@ export function plotSides(
     kind: string;
     roadWidthFt?: { toString(): string } | null;
     reference?: string | null;
-    open: boolean;
   }>
 ): PlotSides {
   const sides: PlotSides = {};
@@ -41,13 +40,15 @@ export function plotSides(
         : b.reference
           ? `${kind} · ${b.reference}`
           : kind;
-    sides[b.side as Side] = { label, open: b.open };
+    sides[b.side as Side] = { label, road: b.kind === "ROAD" };
   }
   return sides;
 }
 
 /**
- * An open side is the single emphasis, by weight rather than by a second colour.
+ * A Road side is the single emphasis, by weight rather than by a second colour.
+ * Only a Road (owner, 1 Dec 2026): a park, playground or path beside the Plot
+ * is written on its side, not drawn bold.
  *
  * `narrow` is for a column a phone's width shares with text: East and West
  * labels run along their edges instead of beside them, so the drawing needs
@@ -141,8 +142,8 @@ export function PlotShape({
           <line
             key={side}
             {...edge[side]}
-            strokeWidth={sides[side]?.open ? 3 : 1.5}
-            className={sides[side]?.open ? "stroke-current" : "stroke-border"}
+            strokeWidth={sides[side]?.road ? 3 : 1.5}
+            className={sides[side]?.road ? "stroke-current" : "stroke-border"}
           />
         ))}
         <text

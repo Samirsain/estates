@@ -100,8 +100,12 @@ export type Boundary = {
  *
  * Other Land closes a side. It is land the way the Plot beside it is land — not
  * a road, not a park — so it can no more make a corner than a neighbour can.
+ *
+ * A Park or Playground is faced, not open (owner, 1 Dec 2026): it is charged
+ * as Park / Playground facing, so it never also counts towards Two side open.
+ * Parking, Path, Facilities and Public Utility still open their side.
  */
-const CLOSED_KINDS: BoundaryKind[] = ["PLOT", "COMMERCIAL", "INFORMAL_SECTOR", "OTHER"];
+const CLOSED_KINDS: BoundaryKind[] = ["PLOT", "COMMERCIAL", "INFORMAL_SECTOR", "OTHER", "PARK", "PLAYGROUND"];
 
 export function isOpenSide(kind: BoundaryKind): boolean {
   return !CLOSED_KINDS.includes(kind);
@@ -205,10 +209,12 @@ function openSidesLabel(open: ReadonlySet<BoundarySide>, corner: boolean): strin
  */
 export function locationChargeLabel(boundaries: readonly Boundary[]): string[] {
   const open = new Set(boundaries.filter((b) => isOpenSide(b.kind)).map((b) => b.side));
-  const lines = [openSidesLabel(open, roadsMeet(boundaries))];
-  if (boundaries.some((b) => b.kind === "PARK")) lines.push("PARK FACING");
-  if (boundaries.some((b) => b.kind === "PLAYGROUND")) lines.push("PLAYGROUND FACING");
-  return lines;
+  const green: string[] = [];
+  if (boundaries.some((b) => b.kind === "PARK")) green.push("PARK FACING");
+  if (boundaries.some((b) => b.kind === "PLAYGROUND")) green.push("PLAYGROUND FACING");
+  // A Plot that faces only a park says so, not "NO OPEN SIDE" above it.
+  if (open.size === 0 && green.length) return green;
+  return [openSidesLabel(open, roadsMeet(boundaries)), ...green];
 }
 
 /* ------------------------------------------------------------------- PLC */
