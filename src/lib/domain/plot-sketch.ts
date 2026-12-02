@@ -1,7 +1,8 @@
 // Irregular Plot drawing (owner, 2 Dec 2026): a labelled sketch from the sides' lengths, in
-// feet. Four lengths do not fix a shape, so four sides are drawn North on top and South below
-// at their own lengths, joined on the West edge, the height being the East/West average. Three
-// sides do fix one: the triangle is drawn true to its lengths.
+// feet, every side drawn to its own length. Four lengths do not fix a shape, so the North-West
+// corner is drawn square: North level on top, West straight down from its left end, and South
+// leaves West's foot at the angle that makes East its true length (the most level such angle).
+// Three sides fix a shape: the triangle is drawn true to its lengths.
 
 export type SketchSide = "NORTH" | "EAST" | "SOUTH" | "WEST";
 export type SketchEdge = { side: SketchSide; x1: number; y1: number; x2: number; y2: number };
@@ -9,14 +10,23 @@ export type SketchEdge = { side: SketchSide; x1: number; y1: number; x2: number;
 export function sketchEdges(lengths: Partial<Record<SketchSide, number>>): SketchEdge[] {
   const named = (Object.keys(lengths) as SketchSide[]).filter((side) => (lengths[side] ?? 0) > 0);
   if (named.length === 4) {
-    const north = lengths.NORTH!;
-    const south = lengths.SOUTH!;
-    const height = (lengths.EAST! + lengths.WEST!) / 2;
+    const [n, e, s, w] = [lengths.NORTH!, lengths.EAST!, lengths.SOUTH!, lengths.WEST!];
+    // South end = (s·cosθ, w + s·sinθ), y down. |South end − North end| = e gives
+    // w·sinθ − n·cosθ = (e² − s² − n² − w²) / 2s, i.e. sin(θ − α) = k with α = atan2(n, w).
+    // Sides that cannot close (|k| > 1) are clamped: still drawn, East then off its length.
+    const reach = Math.hypot(n, w);
+    const alpha = Math.atan2(n, w);
+    const k = Math.max(-1, Math.min(1, (e * e - s * s - n * n - w * w) / (2 * s * reach)));
+    const level = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
+    const theta = [alpha + Math.asin(k), alpha + Math.PI - Math.asin(k)]
+      .map(level)
+      .reduce((best, angle) => (Math.abs(angle) < Math.abs(best) ? angle : best));
+    const end = { x: s * Math.cos(theta), y: w + s * Math.sin(theta) };
     return [
-      { side: "NORTH", x1: 0, y1: 0, x2: north, y2: 0 },
-      { side: "EAST", x1: north, y1: 0, x2: south, y2: height },
-      { side: "SOUTH", x1: 0, y1: height, x2: south, y2: height },
-      { side: "WEST", x1: 0, y1: 0, x2: 0, y2: height },
+      { side: "NORTH", x1: 0, y1: 0, x2: n, y2: 0 },
+      { side: "EAST", x1: n, y1: 0, x2: end.x, y2: end.y },
+      { side: "SOUTH", x1: 0, y1: w, x2: end.x, y2: end.y },
+      { side: "WEST", x1: 0, y1: 0, x2: 0, y2: w },
     ];
   }
   if (named.length !== 3) return [];

@@ -75,10 +75,11 @@ No backfill; existing irregular Plots (typed area only) are unchanged.
 - Plot list Dimensions: the averaged `32' × 48'` with a small "Irregular" under it.
 - Plot page Size & Area: the sides line `N 30' · E 50' · S 34' · W 46' · Other 6'`
   above the area.
-- Drawing (`src/components/plot-shape.tsx`, shared by the Plot page and the Public
-  Portal sheet): four/five sides → a sketch with North on top and South below at
-  their own lengths, joined on the West edge, each edge labelled with its length
-  and its boundary (Road bold, as today); Other is written under the drawing.
+- Drawing (`src/components/irregular-plot-shape.tsx`, shared by the Plot page and the Public
+  Portal sheet): every side drawn to its own length (owner, 2 Dec: the first sketch, with
+  West and East at their average height, "sahi nahi"). Four/five sides: North level on top,
+  West straight down from its left end, South angled so East closes at its true length; each
+  edge labelled with its length and boundary (Road bold); Other written under the drawing.
   Three sides → the triangle drawn true to its lengths.
 
 ## Checks
