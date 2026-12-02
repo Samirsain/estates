@@ -8,7 +8,7 @@ import { db } from "@/lib/db";
 import { MONETARY_TEXT_REFUSAL, monetaryText, parseRupees, saleCommissionPrivate } from "@/lib/domain/payment-percent";
 import { decryptSensitive, encryptSensitive } from "@/lib/security/identity";
 import { blocked, type Tx } from "./command";
-import { BEFORE_RECOVERY_PURPOSE, COMMISSION_PAYMENT_PURPOSE, markCommissionPaid, PAID_EARLY_PURPOSE } from "./commission-service";
+import { BEFORE_RECOVERY_PURPOSE, COMMISSION_PAYMENT_PURPOSE, markCommissionPaid, PAID_EARLY_PURPOSE, reassessCommission } from "./commission-service";
 import { closeTasksFor } from "./task-service";
 
 export type WorksheetCommission = {
@@ -53,7 +53,14 @@ async function saleRecord(tx: Tx, recordId: string) {
 
 export async function listProjectCommission(projectId: string): Promise<WorksheetCommission[]> {
   const records = await db.commissionRecord.findMany({
-    where: { isCurrent: true, type: { in: ["DIRECT", "LOYALTY"] }, payment: { not: "CANCELLED" }, booking: { projectId } },
+    // A line the MD removed stays listed (owner, 2 Dec 2026): the worksheet is where a plot's
+    // commission is decided, so it can be set again there.
+    where: {
+      isCurrent: true,
+      type: { in: ["DIRECT", "LOYALTY"] },
+      OR: [{ payment: { not: "CANCELLED" } }, { closedReason: COMMISSION_REMOVED }],
+      booking: { projectId },
+    },
     select: {
       id: true,
       bookingId: true,
@@ -111,7 +118,20 @@ export async function saveCommissionPayout(args: { actorRef: string; actorRole: 
     // The same row lock markCommissionPaid takes, so an amount never changes mid-payment.
     await tx.$queryRaw`SELECT id FROM "CommissionRecord" WHERE id = ${args.recordId} FOR UPDATE`;
     const { record, slot } = await saleRecord(tx, args.recordId);
-    if (record.payment !== "NOT_PAID") blocked("Only an unpaid commission can be changed.");
+    // Owner, 2 Dec 2026: a CM typed for a plot whose commission the MD removed brings it back,
+    // then the reassessment works out where it stands (Ready, waiting, held) as for any line.
+    const removedByMd = record.payment === "CANCELLED" && record.closedReason === COMMISSION_REMOVED;
+    if (record.payment !== "NOT_PAID" && !removedByMd) blocked("Only an unpaid commission can be changed.");
+    if (removedByMd) {
+      await tx.commissionRecord.update({ where: { id: record.id }, data: { payment: "NOT_PAID", closedReason: null } });
+      await tx.commissionEvent.create({
+        data: { recordId: record.id, actorRef: args.actorRef, action: "COMMISSION_RESTORED", fromState: "CANCELLED", toState: "NOT_PAID", reason: COMMISSION_RESTORED },
+      });
+      await tx.auditEvent.create({
+        data: { actorRef: args.actorRef, actorRole: args.actorRole, entity: "CommissionRecord", entityId: record.id, action: "COMMISSION_RESTORED" },
+      });
+      await reassessCommission(tx, slot.bookingId, args.actorRef);
+    }
     const payoutCipher = encryptSensitive(amount);
     await tx.commissionPayoutBasis.upsert({
       where: { bookingId_type_beneficiaryRole: slot },
@@ -127,6 +147,7 @@ export async function saveCommissionPayout(args: { actorRef: string; actorRole: 
 }
 
 export const COMMISSION_REMOVED = "Commission removed by MD.";
+export const COMMISSION_RESTORED = "Commission set again by MD.";
 
 /**
  * Owner 2 Dec 2026 — after a Project's default commission, MD may remove one plot's sale

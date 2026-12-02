@@ -457,6 +457,14 @@ async function main() {
   await db.$transaction((tx) => reassessCommission(tx, ws, MD));
   assert.equal((await db.commissionRecord.findUniqueOrThrow({ where: { id: successor.id } })).payment, "CANCELLED", "a reassessment keeps it removed");
   await assert.rejects(removeWorksheetCommission({ ...md, recordId: successor.id }), /unpaid/, "removed once");
+  // owner 2 Dec 2026: the worksheet decides a plot's commission, so a removed line stays listed and a CM brings it back
+  assert.equal((await listProjectCommission(project.id)).find((r) => r.recordId === successor.id)!.payment, "CANCELLED", "a removed line is still listed");
+  await saveCommissionPayout({ ...md, recordId: successor.id, amount: "25,000" });
+  const back = await db.commissionRecord.findUniqueOrThrow({ where: { id: successor.id } });
+  assert.notEqual(back.payment, "CANCELLED", "setting a CM brings the commission back");
+  assert.equal(back.closedReason, null);
+  assert.equal((await listProjectCommission(project.id)).find((r) => r.recordId === successor.id)!.amount, "25000.00");
+  assert.ok(await db.commissionEvent.findFirst({ where: { recordId: successor.id, action: "COMMISSION_RESTORED" } }));
   // review: the COMMISSION report carries no sale-commission rate, not even inside the frozen rule
   const saleReportRows = (await runReport("COMMISSION", { projectId: project.id })).filter((r) => r.type === "DIRECT" || r.type === "LOYALTY");
   assert.ok(saleReportRows.length > 0);
