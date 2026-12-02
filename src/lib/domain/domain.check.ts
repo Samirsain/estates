@@ -2328,6 +2328,9 @@ for (const status of [
   "DELIVERED",
 ] as const) {
   assert.equal(canEditPlotDetails(status), false, `${status} freezes the Plot details`);
+  // Owner, 2 Dec 2026: the MD corrects a booked Plot too (its frozen Location Charge follows); others still may not.
+  assert.equal(canEditPlotDetails(status, "MD"), true, `MD corrects a ${status} Plot`);
+  assert.equal(canEditPlotDetails(status, "CRM"), false, `CRM may not correct a ${status} Plot`);
   assert.equal(canSetRestriction(status), false, `${status} is past restricting`);
 }
 
