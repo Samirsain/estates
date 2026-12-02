@@ -73,6 +73,7 @@ import {
   type ProjectStatus,
   type Boundary,
   type PlcComponentRule,
+  type PlotSideLengths,
 } from "@/lib/domain/inventory";
 import { MAX_EXTENSION_DAYS } from "@/lib/domain/holds";
 import {
@@ -391,8 +392,41 @@ const sizeChange = (value: string, set: (value: string) => void) => (e: React.Ch
   requestAnimationFrame(() => el.setSelectionRange(next.caret, next.caret));
 };
 
+/* Irregular Plot sides (owner, 2 Dec 2026): North, East, South, West, and Other for a fifth. */
+const SIDE_BOXES = [
+  ["northFt", "N", "North"],
+  ["eastFt", "E", "East"],
+  ["southFt", "S", "South"],
+  ["westFt", "W", "West"],
+  ["otherFt", "Other", "Other"],
+] as const;
+type SideTexts = Record<(typeof SIDE_BOXES)[number][0], string>;
+const NO_SIDES: SideTexts = { northFt: "", eastFt: "", southFt: "", westFt: "", otherFt: "" };
+const anySide = (sides: SideTexts) => SIDE_BOXES.some(([key]) => sides[key].trim() !== "");
+const parsedSides = (sides: SideTexts): PlotSideLengths =>
+  Object.fromEntries(SIDE_BOXES.map(([key]) => [key, parseDimension(sides[key]) || undefined]));
+
+/** The five side boxes, typed like Width and Length (40'6"). */
+function SideBoxes({ sides, onChange, className }: { sides: SideTexts; onChange: (sides: SideTexts) => void; className: string }) {
+  return (
+    <div className="grid grid-cols-5 gap-1">
+      {SIDE_BOXES.map(([key, short, name]) => (
+        <input
+          key={key}
+          className={className}
+          aria-label={`${name} side`}
+          title={`${name} side`}
+          placeholder={short}
+          value={sides[key]}
+          onChange={sizeChange(sides[key], (v) => onChange({ ...sides, [key]: v }))}
+        />
+      ))}
+    </div>
+  );
+}
+
 function derivePreview(
-  row: { widthFt: string; lengthFt: string; exactAreaSqFt: string; exactAreaReason: string },
+  row: { widthFt: string; lengthFt: string; exactAreaSqFt: string; exactAreaReason: string; sides?: SideTexts },
   boundaries: readonly BoundaryRow[],
   components: readonly { category: string; threshold: string | null; percent: string }[]
 ): Preview {
@@ -405,6 +439,7 @@ function derivePreview(
   let areas: ReturnType<typeof calculateAreas> | null = null;
   const parsedWidth = parseDimension(row.widthFt);
   const parsedLength = parseDimension(row.lengthFt);
+  const sided = row.sides !== undefined && anySide(row.sides);
   try {
     areas = row.exactAreaSqFt
       ? calculateAreas({
@@ -412,11 +447,13 @@ function derivePreview(
           exactAreaSqFt: row.exactAreaSqFt,
           reason: row.exactAreaReason || "pending",
         })
-      : parsedWidth && parsedLength
-        ? calculateAreas({ kind: "REGULAR", widthFt: parsedWidth, lengthFt: parsedLength })
-        : null;
+      : sided
+        ? calculateAreas({ kind: "SIDES", sides: parsedSides(row.sides!) })
+        : parsedWidth && parsedLength
+          ? calculateAreas({ kind: "REGULAR", widthFt: parsedWidth, lengthFt: parsedLength })
+          : null;
   } catch {
-    return { ...blank, issue: "Check Width and Length" };
+    return { ...blank, issue: sided ? "Check the sides" : "Check Width and Length" };
   }
 
   const measured = areas
@@ -1811,8 +1848,10 @@ type GridRow = {
   lengthFt: string;
   exactAreaSqFt: string;
   exactAreaReason: string;
-  /** Set when the Plot is irregular: an area typed directly, with a reason. */
+  /** Set when the Plot is irregular: its sides, and/or an area typed directly. */
   irregular: boolean;
+  /** Irregular sides as typed (owner, 2 Dec 2026). */
+  sides: SideTexts;
   /** The four sides. The Charge is read out of these, never typed (PLC spec §4.1). */
   boundaries: BoundaryRow[];
 };
@@ -1825,6 +1864,7 @@ const EMPTY_ROW: GridRow = {
   exactAreaSqFt: "",
   exactAreaReason: "",
   irregular: false,
+  sides: NO_SIDES,
   boundaries: [],
 };
 
@@ -1843,6 +1883,8 @@ export type EditablePlot = {
   lengthFt: string;
   exactAreaSqFt: string;
   exactAreaReason: string;
+  /** Irregular sides as saved, "" when not set (owner, 2 Dec 2026). */
+  sides: SideTexts;
   boundaries: BoundaryRow[];
 };
 
@@ -1864,6 +1906,7 @@ export function EditPlotDetailsDialog({
       lengthFt?: string;
       exactAreaSqFt?: string;
       exactAreaReason?: string;
+      sides?: PlotSideLengths;
       boundaries: Array<{
         side: "NORTH";
         kind: "ROAD";
@@ -1880,7 +1923,10 @@ export function EditPlotDetailsDialog({
     lengthFt: dimensionText(plot.lengthFt),
     exactAreaSqFt: plot.exactAreaSqFt,
     exactAreaReason: plot.exactAreaReason,
+    sides: Object.fromEntries(SIDE_BOXES.map(([key]) => [key, dimensionText(plot.sides[key])])) as SideTexts,
   });
+  // Width and Length follow from the sides while any is typed (owner, 2 Dec 2026).
+  const sided = anySide(form.sides);
   const [boundaries, setBoundaries] = React.useState<BoundaryRow[]>(() =>
     SIDES.map((side) => {
       const b = plot.boundaries.find((x) => x.side === side);
@@ -1916,22 +1962,26 @@ export function EditPlotDetailsDialog({
             onChange={(e) => setForm({ ...form, plotNumber: e.target.value.toUpperCase() })}
           />
         </Field>
-        <Field label="Width ft">
-          <Input
-            className="h-8"
-            value={form.widthFt}
-            placeholder="40'6&quot;"
-            onChange={sizeChange(form.widthFt, (v) => setForm({ ...form, widthFt: v }))}
-          />
-        </Field>
-        <Field label="Length ft">
-          <Input
-            className="h-8"
-            value={form.lengthFt}
-            placeholder="50'"
-            onChange={sizeChange(form.lengthFt, (v) => setForm({ ...form, lengthFt: v }))}
-          />
-        </Field>
+        {!sided && (
+          <>
+            <Field label="Width ft">
+              <Input
+                className="h-8"
+                value={form.widthFt}
+                placeholder="40'6&quot;"
+                onChange={sizeChange(form.widthFt, (v) => setForm({ ...form, widthFt: v }))}
+              />
+            </Field>
+            <Field label="Length ft">
+              <Input
+                className="h-8"
+                value={form.lengthFt}
+                placeholder="50'"
+                onChange={sizeChange(form.lengthFt, (v) => setForm({ ...form, lengthFt: v }))}
+              />
+            </Field>
+          </>
+        )}
       </div>
 
       {/* An irregular Plot is the exception, and its two fields were taking a
@@ -1939,12 +1989,22 @@ export function EditPlotDetailsDialog({
           the native disclosure — no state, no handler, and the inputs stay
           mounted so a value already stored is still submitted. It opens itself
           when this Plot has one. */}
-      <details open={Boolean(plot.exactAreaSqFt)} className="group">
+      <details open={Boolean(plot.exactAreaSqFt) || anySide(plot.sides)} className="group">
         <summary className="cursor-pointer list-none text-[11px] text-muted-foreground hover:text-foreground">
           <span className="underline underline-offset-2 decoration-dotted">
-            Irregular Plot — set the area manually
+            Irregular Plot — its sides, or the area
           </span>
         </summary>
+        {/* Owner, 2 Dec 2026: North, East, South, West, Other; the area follows unless typed below. */}
+        <div className="mt-2">
+          <Field label="Sides ft (N, E, S, W, Other)">
+            <SideBoxes
+              sides={form.sides}
+              onChange={(sides) => setForm({ ...form, sides })}
+              className="h-8 w-full min-w-0 rounded-lg border border-input bg-card px-1 text-center text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
+          </Field>
+        </div>
         <div className="mt-2 grid grid-cols-2 gap-2">
           <Field label="Area sq ft">
             <Input
@@ -2010,8 +2070,9 @@ export function EditPlotDetailsDialog({
             onSubmit(
               {
                 plotNumber: form.plotNumber.trim(),
-                widthFt: parseDimension(form.widthFt) || undefined,
-                lengthFt: parseDimension(form.lengthFt) || undefined,
+                widthFt: sided ? undefined : parseDimension(form.widthFt) || undefined,
+                lengthFt: sided ? undefined : parseDimension(form.lengthFt) || undefined,
+                sides: sided ? parsedSides(form.sides) : undefined,
                 exactAreaSqFt: form.exactAreaSqFt || undefined,
                 exactAreaReason: form.exactAreaReason || undefined,
                 boundaries: boundaries.map((b) => ({
@@ -2193,9 +2254,16 @@ export function PrepareInventoryForm({
                   ))}
                 </select>
 
-                {/* Dimensions — the same two boxes for every Plot. An irregular
-                    one keeps its sides too; its area is typed in the Area
-                    column instead (owner, 18 Nov 2026). */}
+                {/* Dimensions — Width × Length, or for an Irregular Plot its five
+                    sides N, E, S, W, Other (owner, 2 Dec 2026); the area follows
+                    from them and can still be typed in the Area column. */}
+                {row.irregular ? (
+                  <SideBoxes
+                    sides={row.sides}
+                    onChange={(sides) => update(i, { sides })}
+                    className="h-8 w-full min-w-0 rounded-lg border border-border bg-muted px-1 text-center text-[11px] text-foreground focus:outline-none focus:ring-1 focus:ring-ring focus:bg-card transition-colors"
+                  />
+                ) : (
                 <div className="flex items-center gap-2">
                   <input
                     className="h-8 w-full rounded-lg border border-border bg-muted px-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring focus:bg-card transition-colors"
@@ -2211,6 +2279,7 @@ export function PrepareInventoryForm({
                     onChange={sizeChange(row.lengthFt, (v) => update(i, { lengthFt: v }))}
                   />
                 </div>
+                )}
 
                 {/* Area — plain figures, no box: these are read, not pressed.
                     The number carries the weight, the unit stays quiet beside
@@ -2260,7 +2329,7 @@ export function PrepareInventoryForm({
 
                 {/* Irregular */}
                 <label
-                  title="Irregular plot — type its sq ft; that area is used instead of width × length"
+                  title="Irregular plot — enter its sides (N, E, S, W, Other); the area follows, or type its sq ft"
                   className="flex cursor-pointer select-none items-center gap-1.5 rounded-lg border border-border bg-card px-2 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground has-[:checked]:border-primary/50 has-[:checked]:text-foreground"
                 >
                   <input
@@ -2270,8 +2339,8 @@ export function PrepareInventoryForm({
                     onChange={(e) =>
                       update(i, {
                         irregular: e.target.checked,
-                        // Width and Length stay; unticking drops the typed area.
-                        ...(e.target.checked ? {} : { exactAreaSqFt: "", exactAreaReason: "" }),
+                        // Width and Length stay; unticking drops the typed area and the sides.
+                        ...(e.target.checked ? {} : { exactAreaSqFt: "", exactAreaReason: "", sides: NO_SIDES }),
                       })
                     }
                   />
@@ -2379,8 +2448,10 @@ export function PrepareInventoryForm({
                     .map((r) => ({
                       plotNumber: r.plotNumber,
                       plotType: r.plotType as "RESIDENTIAL",
-                      widthFt: parseDimension(r.widthFt) || undefined,
-                      lengthFt: parseDimension(r.lengthFt) || undefined,
+                      // Irregular with sides: the sides are sent and Width/Length follow from them.
+                      widthFt: r.irregular && anySide(r.sides) ? undefined : parseDimension(r.widthFt) || undefined,
+                      lengthFt: r.irregular && anySide(r.sides) ? undefined : parseDimension(r.lengthFt) || undefined,
+                      sides: r.irregular && anySide(r.sides) ? parsedSides(r.sides) : undefined,
                       exactAreaSqFt: r.irregular ? r.exactAreaSqFt || undefined : undefined,
                       // The grid has no reason box (owner, 18 Nov 2026): the tick is the reason.
                       exactAreaReason: r.irregular && r.exactAreaSqFt ? r.exactAreaReason || "IRREGULAR PLOT" : undefined,

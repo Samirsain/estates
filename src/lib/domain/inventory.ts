@@ -36,6 +36,13 @@ export type PlotSideLengths = { northFt?: string; eastFt?: string; southFt?: str
 const SIDE_NAME = { northFt: "North", eastFt: "East", southFt: "South", westFt: "West", otherFt: "Other" } as const;
 const given = (value: string | undefined) => value !== undefined && value !== null && String(value).trim() !== "";
 
+type Saved = { toString(): string } | null;
+/** A Plot's saved sides as text ("" when not set), for the edit boxes and the drawing. */
+export function sideTexts(p: { sideNorthFt: Saved; sideEastFt: Saved; sideSouthFt: Saved; sideWestFt: Saved; sideOtherFt: Saved }) {
+  const text = (value: Saved) => value?.toString() ?? "";
+  return { northFt: text(p.sideNorthFt), eastFt: text(p.sideEastFt), southFt: text(p.sideSouthFt), westFt: text(p.sideWestFt), otherFt: text(p.sideOtherFt) };
+}
+
 export function hasSides(sides: PlotSideLengths | undefined): boolean {
   return !!sides && Object.values(sides).some((value) => given(value));
 }

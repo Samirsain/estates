@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { projectLabel } from "@/lib/utils";
 import { requireStaff } from "@/lib/security/current-actor";
 import { can } from "@/lib/security/permissions";
-import { buildPlcSnapshot, shortSides } from "@/lib/domain/inventory";
+import { buildPlcSnapshot, shortSides, sideTexts } from "@/lib/domain/inventory";
 import { plcRules } from "@/lib/services/plc-service";
 import { listPendingHoldRequests } from "@/lib/services/hold-service";
 import { listBookings } from "@/lib/services/booking-service";
@@ -140,6 +140,7 @@ export default async function PlotsPage({
       lengthFt: plot.lengthFt?.toString() ?? "",
       exactAreaSqFt: plot.exactAreaSqFt?.toString() ?? "",
       exactAreaReason: plot.exactAreaReason ?? "",
+      sides: sideTexts(plot),
       boundaries: plot.boundaries.map((b) => ({
         side: b.side,
         kind: b.kind,
