@@ -429,7 +429,6 @@ function SideBoxes({ sides, onChange, className }: { sides: SideTexts; onChange:
             aria-label={key === "otherFt" ? "Other: the cut corner's slant" : `${name} side`}
             // Owner, 2 Dec 2026 (entry B): N, E, S, W are the full sides; Other is the slant across the cut corner.
             title={key === "otherFt" ? "Other: the slant across the cut corner (N, E, S, W stay full)" : `${name} side (full length)`}
-            placeholder={short}
             value={sides[key]}
             onChange={sizeChange(sides[key], (v) => onChange({ ...sides, [key]: v }))}
           />
@@ -438,13 +437,14 @@ function SideBoxes({ sides, onChange, className }: { sides: SideTexts; onChange:
       {sides.otherFt.trim() !== "" && (
         <select
           aria-label="Corner the Other side cuts"
-          className={`${className} col-span-5 text-left`}
+          // Owner, 2 Dec 2026: small, under the Other box only, short corner names.
+          className={`${className} col-start-5 px-0.5 text-[11px]`}
           value={sides.otherCorner}
           onChange={(e) => onChange({ ...sides, otherCorner: e.target.value })}
         >
-          <option value="">Other at which corner?</option>
+          <option value="">Corner</option>
           {Object.entries(CORNER_LABEL).map(([corner, label]) => (
-            <option key={corner} value={corner}>Other at {label}</option>
+            <option key={corner} value={corner}>{label}</option>
           ))}
         </select>
       )}
