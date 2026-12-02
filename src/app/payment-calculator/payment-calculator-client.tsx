@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { emptyReceipt, PAYMENT_EXCEEDS, pointsForAmount, prepareReceipts, type ReceiptDraft } from "./receipt-queue";
 import type { StaffRole } from "@/lib/security/permissions";
-import { formatIst, istDay } from "@/lib/tasks";
+import { formatIst, formatQuantity, istDay } from "@/lib/tasks";
 import {
   cmFromPercent,
   cmPercentOf,
@@ -17,6 +17,7 @@ import {
   formatPercentTyping,
   formatRupeeTyping,
   shownCm,
+  totalFromRate,
   fromUnits,
   instalmentRows,
   openingBalance,
@@ -53,6 +54,9 @@ type BookingOption = {
   person: string;
   personId: string | null;
   personType: "Customer" | "Member";
+  /** The plot's sq ft and the booking's frozen PLC %, for the rate-per-sq-ft fill (owner, 2 Dec 2026). */
+  areaSqFt: string;
+  plcPercent: string;
 };
 
 const SELECT = "h-10 w-full rounded-lg border border-input bg-card px-3 text-sm focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50";
@@ -93,6 +97,11 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
   const [setups, setSetups] = React.useState<Record<string, ReturnType<typeof emptySetup>>>({});
   // Owner 2 Dec 2026: "%" on the CM heading — CM boxes take a % of the plot total; rupees are still what is saved.
   const [cmPercent, setCmPercent] = React.useState(false);
+  // Owner 2 Dec 2026: one rate per sq ft (AMT ☑ SQFT) and one CM % fill every row still in the table.
+  // They only fill: each row is saved by its own RECORD. The rate never leaves the browser.
+  const [sqftOn, setSqftOn] = React.useState(false);
+  const [rate, setRate] = React.useState("");
+  const [cmBar, setCmBar] = React.useState("");
   // Worksheet commission (owner, 30 Nov 2026): one rupee total per line, paid once.
   const [commission, setCommission] = React.useState<WorksheetCommission[]>([]);
   const [payouts, setPayouts] = React.useState<Record<string, Payout>>({});
@@ -310,9 +319,33 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
     const line = commissionLineOf(bookingId);
     return setups[bookingId] ?? emptySetup();
   }
+  /** The rate fills each row's Amt: sq ft × rate + its PLC %. Rows stay editable; a new rate refills them. */
+  function fillRate(next: string) {
+    setRate(next);
+    setSetups((all) => {
+      const out = { ...all };
+      for (const b of newPlots) {
+        const total = totalFromRate(b.areaSqFt, next, b.plcPercent);
+        if (total) out[b.id] = { ...(all[b.id] ?? emptySetup()), message: "", total };
+      }
+      return out;
+    });
+  }
+  /** One % for every row's CM (in % mode the CM box holds the %); empty goes back to each row's default. */
+  function fillCm(next: string) {
+    setCmBar(next);
+    setSetups((all) => {
+      const out = { ...all };
+      for (const b of newPlots) {
+        if (commissionLineOf(b.id)) out[b.id] = { ...(all[b.id] ?? emptySetup()), message: "", cm: next === "" ? null : next };
+      }
+      return out;
+    });
+  }
   /** Turning "%" on or off turns each typed CM into the other unit, through its plot total. */
   function switchCmPercent(on: boolean) {
     setCmPercent(on);
+    if (!on) setCmBar("");
     setSetups((all) => Object.fromEntries(Object.entries(all).map(([id, s]) =>
       [id, { ...s, cm: s.cm && (on ? cmPercentOf(s.total, s.cm) : cmFromPercent(s.total, s.cm) ?? "") }]))); // null stays the default
   }
@@ -427,9 +460,22 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
             <SheetColumns widths={FIVE} />
             <thead className="bg-secondary/60 text-xs uppercase">
               <tr>{NEW_PLOT_COLUMNS.map((title, i) => <th key={i} scope="col" className="whitespace-nowrap border-b border-r px-3 py-2 font-medium last:border-r-0 last:text-center">
-                {title === "CM" ? <label className="flex items-center gap-2">CM
-                  <input type="checkbox" className="accent-primary" aria-label="CM in %" checked={cmPercent} disabled={busy} onChange={(e) => switchCmPercent(e.target.checked)} />%
-                </label> : title}
+                {title === "CM" ? <>
+                  <label className="flex items-center gap-2">CM
+                    <input type="checkbox" className="accent-primary" aria-label="CM in %" checked={cmPercent} disabled={busy} onChange={(e) => switchCmPercent(e.target.checked)} />%
+                  </label>
+                  {cmPercent && <div className="relative mt-1 normal-case">
+                    <Input aria-label="One CM % for every plot" className="h-8 pr-7" inputMode="decimal" autoComplete="off" placeholder="% for all"
+                      disabled={busy} value={cmBar} onChange={(e) => fillCm(formatPercentTyping(e.target.value))} />
+                    <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted-foreground">%</span>
+                  </div>}
+                </> : title === "Amt" ? <>
+                  <label className="flex items-center gap-2">Amt
+                    <input type="checkbox" className="accent-primary" aria-label="Fill Amt from a rate per sq ft" checked={sqftOn} disabled={busy} onChange={(e) => setSqftOn(e.target.checked)} />Sqft
+                  </label>
+                  {sqftOn && <Input aria-label="Rate per sq ft for every plot" className="mt-1 h-8 normal-case" inputMode="decimal" autoComplete="off"
+                    placeholder="Rate / sq ft" disabled={busy} value={rate} onChange={(e) => fillRate(formatRupeeTyping(e.target.value))} />}
+                </> : title}
               </th>)}</tr>
             </thead>
             <tbody>{newPlots.map((plot) => {
@@ -448,6 +494,10 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
                   <td className={CELL}>
                     <Input aria-label={`Plot total for plot ${plot.plot}`} className={FIELD} inputMode="decimal" autoComplete="off"
                       disabled={busy} value={setup.total} onChange={(e) => editSetup(plot.id, { total: formatRupeeTyping(e.target.value) })} />
+                    {/* What a rate fill is based on (owner, 2 Dec 2026). */}
+                    {sqftOn && <span className="mt-0.5 block text-[11px] text-muted-foreground">
+                      {formatQuantity(plot.areaSqFt)} sq ft · PLC {formatQuantity(plot.plcPercent)}%
+                    </span>}
                   </td>
                   <td className={CELL}>{line ? <div className="relative">
                     <Input aria-label={`CM (commission)${cmPercent ? " in %" : ""} for plot ${plot.plot}`} className={cmPercent ? `${FIELD} pr-7` : FIELD} inputMode="decimal"

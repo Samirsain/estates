@@ -8,6 +8,7 @@ import {
   cmPercentOf,
   formatPercentTyping,
   cmRowStep,
+  totalFromRate,
   shownCm,
   saleCommissionPrivate,
   convertPayment,
@@ -274,6 +275,14 @@ assert.equal(cmPercentOf("10,00,000", "25,000"), "2.5");
 assert.equal(cmPercentOf("3,000", "1,000"), "33.3333", "four places, half up");
 assert.equal(cmPercentOf("", "5,000"), "");
 assert.equal(cmFromPercent("10,00,000", cmPercentOf("10,00,000", "25,000")), "25,000.00", "round trip");
+// One rate per sq ft fills a plot's Amt: sq ft × rate + its PLC % (owner, 2 Dec 2026), to the paisa.
+assert.equal(totalFromRate("1200", "2,000", "5"), "25,20,000.00");
+assert.equal(totalFromRate("1200.0000", "2000", "0"), "24,00,000.00");
+assert.equal(totalFromRate("1350.5", "1,999.99", "0"), "27,00,986.50", "half up to the paisa");
+assert.equal(totalFromRate("1536", "1500", "2.5"), "23,61,600.00");
+assert.equal(totalFromRate("1200", "", "5"), null);
+assert.equal(totalFromRate("1200", "0", "5"), null);
+assert.equal(totalFromRate("1200", "abc", "5"), null);
 // The CM box before typing: the Project's default rate (1%) of the total, or the saved CM.
 assert.equal(shownCm({ total: "1,00,000", saved: null, percent: "1", inPercent: false }), "1,000.00");
 assert.equal(shownCm({ total: "1,00,000", saved: null, percent: "1", inPercent: true }), "1");

@@ -41,7 +41,9 @@ export default async function PaymentCalculatorPage({
       projectId: true,
       status: true,
       project: { select: { name: true, projectCode: true } },
-      plot: { select: { plotNumber: true, plotType: true } },
+      plot: { select: { plotNumber: true, plotType: true, areaSqFt: true } },
+      // Owner, 2 Dec 2026: one rate per sq ft fills the Amt with the booking's frozen PLC (browser only).
+      plcSnapshot: { select: { totalPercent: true } },
       primaryPerson: { select: { fullName: true, customerProfile: { select: { customerId: true } } } },
       soldByPerson: { select: { fullName: true, memberProfile: { select: { memberId: true } } } },
     },
@@ -68,6 +70,8 @@ export default async function PaymentCalculatorPage({
           person: b.primaryPerson?.fullName ?? member?.fullName ?? "Customer Pending",
           personId: b.primaryPerson ? b.primaryPerson.customerProfile?.customerId ?? null : member?.memberProfile?.memberId ?? null,
           personType: member ? "Member" as const : "Customer" as const,
+          areaSqFt: b.plot.areaSqFt.toString(),
+          plcPercent: b.plcSnapshot?.totalPercent.toString() ?? "0",
         };
       })}
     />
