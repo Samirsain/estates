@@ -19,7 +19,7 @@ import { ExternalLink, MapPinned, Search, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { PlotShape, type PlotSides } from "@/components/plot-shape";
 import { IrregularPlotShape } from "@/components/irregular-plot-shape";
-import type { SketchSide } from "@/lib/domain/plot-sketch";
+import type { PlotCorner, SketchSide } from "@/lib/domain/plot-sketch";
 import { PUBLIC_STATUS_LABEL, type PublicPlotStatus } from "@/lib/domain/public-portal";
 import type { SiteLayout } from "@/lib/project-layouts";
 import type { ProjectLayoutDocument } from "@/lib/project-documents";
@@ -39,11 +39,11 @@ export type PublicPlot = {
    *  side lengths (owner, 2 Dec 2026); null for an irregular Plot with neither. */
   shape:
     | { widthFt: string; lengthFt: string; sides: PlotSides }
-    | { lengths: Partial<Record<SketchSide, string>>; other?: string; sides: PlotSides }
+    | { lengths: Partial<Record<SketchSide, string>>; other?: string; corner?: PlotCorner; sides: PlotSides }
     | null;
 };
 
-const TYPE_ORDER = ["Residential", "Commercial", "Informal Sector"];
+const TYPE_ORDER = ["Residential", "Commercial", "Informal Sector", "Agricultural"];
 const typeRank = (type: string) => (TYPE_ORDER.includes(type) ? TYPE_ORDER.indexOf(type) : TYPE_ORDER.length);
 
 /** "p 105", "P-105" and "p105" are the same Plot to someone typing on a phone. */
@@ -387,7 +387,7 @@ function PlotSheet({
             )}
           </dl>
           {plot.shape && ("lengths" in plot.shape ? (
-            <IrregularPlotShape plotNumber={plot.number} lengths={plot.shape.lengths} other={plot.shape.other} sides={plot.shape.sides} />
+            <IrregularPlotShape plotNumber={plot.number} lengths={plot.shape.lengths} other={plot.shape.other} corner={plot.shape.corner} sides={plot.shape.sides} />
           ) : (
             <PlotShape
               narrow

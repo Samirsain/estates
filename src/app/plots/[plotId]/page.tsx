@@ -32,6 +32,7 @@ import {
   shortSides,
   sideTexts,
   drawnSides,
+  CORNER_LABEL,
 } from "@/lib/domain/inventory";
 import { DEAL_CANCELLED_MESSAGE } from "@/lib/domain/acquisition";
 import { getPlot, plotDeleteBlocker } from "@/lib/services/inventory-service";
@@ -65,6 +66,8 @@ const PLOT_TYPE_LABEL: Record<string, string> = {
   RESIDENTIAL: "Residential",
   COMMERCIAL: "Commercial",
   INFORMAL_SECTOR: "Informal Sector",
+  // Owner, 25 Nov / 2 Dec 2026 — farm land sold as Plots.
+  AGRICULTURAL: "Agricultural",
 };
 
 /** Where a Booking stands, in the words the Booking screens use. */
@@ -144,6 +147,7 @@ function correctionDetail(before: Record<string, unknown>, after: Record<string,
   const changes: string[] = [];
   for (const [key, label, numeric] of [
     ["plotNumber", "Plot No.", false],
+    ["plotType", "Type", false],
     ["widthFt", "Width", true],
     ["lengthFt", "Length", true],
     ["areaSqFt", "Area sq ft", true],
@@ -169,10 +173,12 @@ function correctionDetail(before: Record<string, unknown>, after: Record<string,
   if ("sides" in before || "sides" in after) {
     const lengthsOf = (value: unknown) => (Array.isArray(value) ? (value as (string | null)[]) : []);
     const show = (value: string | null | undefined) => (value ? formatQuantity(value) : "blank");
-    ["North", "East", "South", "West", "Other"].forEach((name, i) => {
-      const from = show(lengthsOf(before.sides)[i]);
-      const to = show(lengthsOf(after.sides)[i]);
-      if (from !== to) changes.push(`${name} side: ${from} → ${to}`);
+    ["North", "East", "South", "West", "Other", "Other corner"].forEach((name, i) => {
+      // The sixth entry is the corner Other cuts (NE…), shown as typed rather than as a number.
+      const at = (value: unknown) => (i === 5 ? String(lengthsOf(value)[i] ?? "") || "blank" : show(lengthsOf(value)[i]));
+      const from = at(before.sides);
+      const to = at(after.sides);
+      if (from !== to) changes.push(`${i === 5 ? name : `${name} side`}: ${from} → ${to}`);
     });
   }
   return changes.join(" · ");
@@ -727,6 +733,7 @@ export default async function PlotDetailPage({ params }: { params: Promise<{ plo
               plot={{
                 id: plot.id,
                 plotNumber: plot.plotNumber,
+                plotType: plot.plotType,
                 status: plot.status,
                 widthFt: plot.widthFt?.toString() ?? "",
                 lengthFt: plot.lengthFt?.toString() ?? "",
@@ -802,7 +809,7 @@ export default async function PlotDetailPage({ params }: { params: Promise<{ plo
                         {(["NORTH", "EAST", "SOUTH", "WEST"] as const)
                           .filter((side) => drawn.lengths[side])
                           .map((side) => `${side.charAt(0)} ${formatDimension(drawn.lengths[side])}`)
-                          .concat(drawn.other ? [`Other ${formatDimension(drawn.other)}`] : [])
+                          .concat(drawn.other ? [`Other ${formatDimension(drawn.other)}${drawn.corner ? ` (${CORNER_LABEL[drawn.corner]})` : ""}`] : [])
                           .join(" · ")}
                       </span>
                     )}
@@ -853,7 +860,7 @@ export default async function PlotDetailPage({ params }: { params: Promise<{ plo
               in the middle of whatever height the other half gives the row. */}
           <Card className="flex flex-col justify-center p-4 md:p-5">
             {drawn ? (
-              <IrregularPlotShape plotNumber={plot.plotNumber} lengths={drawn.lengths} other={drawn.other} sides={plotSides(plot.boundaries)} />
+              <IrregularPlotShape plotNumber={plot.plotNumber} lengths={drawn.lengths} other={drawn.other} corner={drawn.corner} sides={plotSides(plot.boundaries)} />
             ) : plot.widthFt && plot.lengthFt ? (
               <PlotShape
                 plotNumber={plot.plotNumber}

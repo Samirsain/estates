@@ -74,6 +74,7 @@ import {
   type Boundary,
   type PlcComponentRule,
   type PlotSideLengths,
+  CORNER_LABEL,
 } from "@/lib/domain/inventory";
 import { MAX_EXTENSION_DAYS } from "@/lib/domain/holds";
 import {
@@ -335,6 +336,8 @@ const PLOT_TYPE_LABEL: Record<string, string> = {
   RESIDENTIAL: "Residential",
   COMMERCIAL: "Commercial",
   INFORMAL_SECTOR: "Informal Sector",
+  // Owner, 25 Nov / 2 Dec 2026 — farm land sold as Plots.
+  AGRICULTURAL: "Agricultural",
 };
 
 const SIDES = ["NORTH", "EAST", "SOUTH", "WEST"] as const;
@@ -402,16 +405,20 @@ const SIDE_BOXES = [
   ["westFt", "W", "West"],
   ["otherFt", "Other", "Other"],
 ] as const;
-type SideTexts = Record<(typeof SIDE_BOXES)[number][0], string>;
-const NO_SIDES: SideTexts = { northFt: "", eastFt: "", southFt: "", westFt: "", otherFt: "" };
+/** otherCorner: the corner Other cuts, "" until chosen (owner, 2 Dec 2026). */
+type SideTexts = Record<(typeof SIDE_BOXES)[number][0], string> & { otherCorner: string };
+const NO_SIDES: SideTexts = { northFt: "", eastFt: "", southFt: "", westFt: "", otherFt: "", otherCorner: "" };
 const anySide = (sides: SideTexts) => SIDE_BOXES.some(([key]) => sides[key].trim() !== "");
-const parsedSides = (sides: SideTexts): PlotSideLengths =>
-  Object.fromEntries(SIDE_BOXES.map(([key]) => [key, parseDimension(sides[key]) || undefined]));
+const parsedSides = (sides: SideTexts): PlotSideLengths => ({
+  ...Object.fromEntries(SIDE_BOXES.map(([key]) => [key, parseDimension(sides[key]) || undefined])),
+  otherCorner: (sides.otherCorner || undefined) as PlotSideLengths["otherCorner"],
+});
 
-/** The five side boxes, typed like Width and Length (40'6"). */
+/** The five side boxes, typed like Width and Length (40'6"); with Other, which corner it cuts. */
 function SideBoxes({ sides, onChange, className }: { sides: SideTexts; onChange: (sides: SideTexts) => void; className: string }) {
   return (
     <div className="grid grid-cols-5 gap-1">
+      {/* The corner comes first in the reading order only once Other is typed: it sits under the boxes. */}
       {SIDE_BOXES.map(([key, short, name]) => (
         <input
           key={key}
@@ -423,6 +430,19 @@ function SideBoxes({ sides, onChange, className }: { sides: SideTexts; onChange:
           onChange={sizeChange(sides[key], (v) => onChange({ ...sides, [key]: v }))}
         />
       ))}
+      {sides.otherFt.trim() !== "" && (
+        <select
+          aria-label="Corner the Other side cuts"
+          className={`${className} col-span-5 text-left`}
+          value={sides.otherCorner}
+          onChange={(e) => onChange({ ...sides, otherCorner: e.target.value })}
+        >
+          <option value="">Other at which corner?</option>
+          {Object.entries(CORNER_LABEL).map(([corner, label]) => (
+            <option key={corner} value={corner}>Other at {label}</option>
+          ))}
+        </select>
+      )}
     </div>
   );
 }
@@ -1886,6 +1906,8 @@ const EMPTY_ROW: GridRow = {
 export type EditablePlot = {
   id: string;
   plotNumber: string;
+  /** Correctable (owner, 2 Dec 2026). */
+  plotType: string;
   status: string;
   widthFt: string;
   lengthFt: string;
@@ -1910,6 +1932,7 @@ export function EditPlotDetailsDialog({
   onSubmit: (
     details: {
       plotNumber?: string;
+      plotType?: "RESIDENTIAL";
       widthFt?: string;
       lengthFt?: string;
       exactAreaSqFt?: string;
@@ -1931,7 +1954,8 @@ export function EditPlotDetailsDialog({
     lengthFt: dimensionText(plot.lengthFt),
     exactAreaSqFt: plot.exactAreaSqFt,
     exactAreaReason: plot.exactAreaReason,
-    sides: Object.fromEntries(SIDE_BOXES.map(([key]) => [key, dimensionText(plot.sides[key])])) as SideTexts,
+    plotType: plot.plotType,
+    sides: { ...plot.sides, ...Object.fromEntries(SIDE_BOXES.map(([key]) => [key, dimensionText(plot.sides[key])])) } as SideTexts,
   });
   // Width and Length follow from the sides while any is typed (owner, 2 Dec 2026).
   const sided = anySide(form.sides);
@@ -1962,13 +1986,26 @@ export function EditPlotDetailsDialog({
         </p>
       )}
 
-      <div className="grid grid-cols-3 gap-2">
+      {/* Plot No. and Type side by side, Width and Length under them (Type correctable, owner 2 Dec 2026). */}
+      <div className="grid grid-cols-2 gap-2">
         <Field label="Plot No.">
           <Input
             className="h-8"
             value={form.plotNumber}
             onChange={(e) => setForm({ ...form, plotNumber: e.target.value.toUpperCase() })}
           />
+        </Field>
+        <Field label="Type">
+          <select
+            aria-label="Plot Type"
+            className="h-8 w-full rounded-lg border border-input bg-card px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            value={form.plotType}
+            onChange={(e) => setForm({ ...form, plotType: e.target.value })}
+          >
+            {Object.entries(PLOT_TYPE_LABEL).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </select>
         </Field>
         {!sided && (
           <>
@@ -2078,6 +2115,7 @@ export function EditPlotDetailsDialog({
             onSubmit(
               {
                 plotNumber: form.plotNumber.trim(),
+                plotType: form.plotType as "RESIDENTIAL",
                 widthFt: sided ? undefined : parseDimension(form.widthFt) || undefined,
                 lengthFt: sided ? undefined : parseDimension(form.lengthFt) || undefined,
                 sides: sided ? parsedSides(form.sides) : undefined,

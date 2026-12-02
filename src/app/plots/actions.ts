@@ -222,6 +222,8 @@ export async function updatePlotDetailsAction(
     exactAreaReason?: string;
     /** Irregular Plot sides (owner, 2 Dec 2026). */
     sides?: PlotRow["sides"];
+    /** Owner, 2 Dec 2026 — the Type is correctable; the service checks it is one of the list. */
+    plotType?: PlotRow["plotType"];
     boundaries: BoundaryInput[];
   },
   reason: string,

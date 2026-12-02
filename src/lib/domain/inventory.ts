@@ -3,6 +3,7 @@
 // touches an area, a percentage or a share.
 
 import { Prisma } from "@prisma/client";
+import type { PlotCorner } from "./plot-sketch.ts";
 
 const D = Prisma.Decimal;
 export type Decimal = Prisma.Decimal;
@@ -30,23 +31,57 @@ export type AreaInput =
   /** Irregular Plot measured by its sides (owner, 2 Dec 2026). */
   | { kind: "SIDES"; sides: PlotSideLengths };
 
-/** An Irregular Plot's sides in decimal feet, already parsed (owner, 2 Dec 2026). */
-export type PlotSideLengths = { northFt?: string; eastFt?: string; southFt?: string; westFt?: string; otherFt?: string };
+/** An Irregular Plot's sides in decimal feet, already parsed (owner, 2 Dec 2026); Other cuts one corner. */
+export type PlotSideLengths = {
+  northFt?: string;
+  eastFt?: string;
+  southFt?: string;
+  westFt?: string;
+  otherFt?: string;
+  otherCorner?: PlotCorner;
+};
+
+/** The corner Other cuts → the two sides it shortens (horizontal first) and their full opposites. */
+const CUT: Record<PlotCorner, readonly ["northFt" | "southFt", "eastFt" | "westFt"]> = {
+  NE: ["northFt", "eastFt"],
+  NW: ["northFt", "westFt"],
+  SW: ["southFt", "westFt"],
+  SE: ["southFt", "eastFt"],
+};
+const FACING = { northFt: "southFt", southFt: "northFt", eastFt: "westFt", westFt: "eastFt" } as const;
+export const CORNER_LABEL: Record<PlotCorner, string> = { NE: "N-E", NW: "N-W", SW: "S-W", SE: "S-E" };
 
 const SIDE_NAME = { northFt: "North", eastFt: "East", southFt: "South", westFt: "West", otherFt: "Other" } as const;
 const given = (value: string | undefined) => value !== undefined && value !== null && String(value).trim() !== "";
 
 type Saved = { toString(): string } | null;
 /** A Plot's saved sides as text ("" when not set), for the edit boxes and the drawing. */
-export function sideTexts(p: { sideNorthFt: Saved; sideEastFt: Saved; sideSouthFt: Saved; sideWestFt: Saved; sideOtherFt: Saved }) {
+export function sideTexts(p: {
+  sideNorthFt: Saved;
+  sideEastFt: Saved;
+  sideSouthFt: Saved;
+  sideWestFt: Saved;
+  sideOtherFt: Saved;
+  sideOtherCorner: PlotCorner | null;
+}) {
   const text = (value: Saved) => value?.toString() ?? "";
-  return { northFt: text(p.sideNorthFt), eastFt: text(p.sideEastFt), southFt: text(p.sideSouthFt), westFt: text(p.sideWestFt), otherFt: text(p.sideOtherFt) };
+  return {
+    northFt: text(p.sideNorthFt),
+    eastFt: text(p.sideEastFt),
+    southFt: text(p.sideSouthFt),
+    westFt: text(p.sideWestFt),
+    otherFt: text(p.sideOtherFt),
+    /** "" when not set; Other is drawn at this corner (owner, 2 Dec 2026). */
+    otherCorner: (p.sideOtherCorner ?? "") as PlotCorner | "",
+  };
 }
 
 /** The sides to draw (three or more of N/E/S/W) and Other, or null for a Plot drawn by Width × Length. */
 export function drawnSides(texts: ReturnType<typeof sideTexts>) {
   const lengths = { NORTH: texts.northFt, EAST: texts.eastFt, SOUTH: texts.southFt, WEST: texts.westFt };
-  return Object.values(lengths).filter(Boolean).length >= 3 ? { lengths, other: texts.otherFt || undefined } : null;
+  return Object.values(lengths).filter(Boolean).length >= 3
+    ? { lengths, other: texts.otherFt || undefined, corner: texts.otherCorner || undefined }
+    : null;
 }
 
 export function hasSides(sides: PlotSideLengths | undefined): boolean {
@@ -65,6 +100,23 @@ export function sidesSize(sides: PlotSideLengths): { widthFt: Decimal | null; le
   if (given(sides.otherFt)) {
     if (main.length < 4) throw new Error("Other is the fifth side: enter North, East, South and West first.");
     side("otherFt");
+    const corner = sides.otherCorner;
+    if (!corner || !(corner in CUT)) throw new Error("Choose the corner the Other side cuts: N-E, N-W, S-W or S-E.");
+    // Option B (owner, 2 Dec 2026): the rectangle of the two uncut sides minus the cut triangle.
+    // Other's own length is its label; the area comes from how much it shortens its two sides.
+    const [cutX, cutY] = CUT[corner];
+    const widthFt = side(FACING[cutX]);
+    const lengthFt = side(FACING[cutY]);
+    const legX = widthFt.sub(side(cutX));
+    const legY = lengthFt.sub(side(cutY));
+    for (const [leg, cut] of [[legX, cutX], [legY, cutY]] as const) {
+      if (leg.lt(0)) {
+        throw new Error(
+          `The ${SIDE_NAME[cut]} side cannot be longer than the ${SIDE_NAME[FACING[cut]]} side when the ${CORNER_LABEL[corner]} corner is cut.`
+        );
+      }
+    }
+    return { widthFt, lengthFt, areaSqFt: widthFt.mul(lengthFt).sub(legX.mul(legY).div(2)) };
   }
   if (main.length === 4) {
     const widthFt = side("northFt").add(side("southFt")).div(2);

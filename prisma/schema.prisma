@@ -462,6 +462,16 @@ enum PlotType {
   RESIDENTIAL
   COMMERCIAL
   INFORMAL_SECTOR
+  /// Owner, 25 Nov / 2 Dec 2026 — farm land sold as Plots.
+  AGRICULTURAL
+}
+
+/// The corner an Irregular Plot's fifth (Other) side cuts (owner, 2 Dec 2026).
+enum PlotCorner {
+  NE
+  NW
+  SW
+  SE
 }
 
 /// DESIGN §4.2 — the exact visible status. Process messages are separate.
@@ -811,6 +821,8 @@ model Plot {
   sideSouthFt     Decimal? @db.Decimal(10, 3)
   sideWestFt      Decimal? @db.Decimal(10, 3)
   sideOtherFt     Decimal? @db.Decimal(10, 3)
+  /// The corner Other cuts (owner, 2 Dec 2026); the area is the uncut sides' rectangle minus that triangle.
+  sideOtherCorner PlotCorner?
   /// Persisted so inventory lists and reports never recompute inconsistently.
   areaSqFt        Decimal  @db.Decimal(12, 4)
   areaSqYd        Decimal  @db.Decimal(12, 4)
