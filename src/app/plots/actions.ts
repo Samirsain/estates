@@ -220,6 +220,8 @@ export async function updatePlotDetailsAction(
     lengthFt?: string;
     exactAreaSqFt?: string;
     exactAreaReason?: string;
+    /** Irregular Plot sides (owner, 2 Dec 2026). */
+    sides?: PlotRow["sides"];
     boundaries: BoundaryInput[];
   },
   reason: string,

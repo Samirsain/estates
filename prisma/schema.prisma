@@ -803,6 +803,14 @@ model Plot {
   lengthFt        Decimal? @db.Decimal(10, 3)
   exactAreaSqFt   Decimal? @db.Decimal(12, 4)
   exactAreaReason String?
+  /// Irregular Plot sides as measured (owner, 2 Dec 2026). With all four, widthFt and
+  /// lengthFt hold the North/South and East/West averages; three sides make a triangle.
+  /// Other is a fifth side, drawn but never added to the area.
+  sideNorthFt     Decimal? @db.Decimal(10, 3)
+  sideEastFt      Decimal? @db.Decimal(10, 3)
+  sideSouthFt     Decimal? @db.Decimal(10, 3)
+  sideWestFt      Decimal? @db.Decimal(10, 3)
+  sideOtherFt     Decimal? @db.Decimal(10, 3)
   /// Persisted so inventory lists and reports never recompute inconsistently.
   areaSqFt        Decimal  @db.Decimal(12, 4)
   areaSqYd        Decimal  @db.Decimal(12, 4)
