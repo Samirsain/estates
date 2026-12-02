@@ -40,6 +40,8 @@ const PLOT_TYPE_LABEL: Record<string, string> = {
   RESIDENTIAL: "Residential",
   COMMERCIAL: "Commercial",
   INFORMAL_SECTOR: "Informal Sector",
+  // Owner, 25 Nov / 2 Dec 2026 — farm land sold as Plots.
+  AGRICULTURAL: "Agricultural",
 };
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
@@ -92,6 +94,7 @@ export default async function PublicProjectPage({ params }: { params: Promise<{ 
         sideSouthFt: true,
         sideWestFt: true,
         sideOtherFt: true,
+        sideOtherCorner: true,
         areaSqFt: true,
         areaSqYd: true,
         areaSqM: true,

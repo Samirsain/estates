@@ -1,7 +1,7 @@
 // Project and Plot setup — prd-corrections.md §15, §16; design.md §7.
 
 import { randomUUID } from "node:crypto";
-import type { BoundaryKind, BoundarySide, PlotType } from "@prisma/client";
+import { PlotType, type BoundaryKind, type BoundarySide } from "@prisma/client";
 import { db } from "@/lib/db";
 import {
   buildPlcSnapshot,
@@ -118,6 +118,8 @@ function sizeColumns(row: { widthFt?: string; lengthFt?: string; sides?: PlotSid
     sideSouthFt: value(sides?.southFt),
     sideWestFt: value(sides?.westFt),
     sideOtherFt: value(sides?.otherFt),
+    // The corner Other cuts (owner, 2 Dec 2026); sidesSize has already refused Other without one.
+    sideOtherCorner: value(sides?.otherFt) ? (sides?.otherCorner ?? null) : null,
   };
 }
 
@@ -273,6 +275,8 @@ export async function updatePlotDetails(args: {
   exactAreaReason?: string;
   /** Irregular Plot sides (owner, 2 Dec 2026). */
   sides?: PlotSideLengths;
+  /** Owner, 2 Dec 2026 — the Type is correctable too. */
+  plotType?: PlotType;
   boundaries: BoundaryInput[];
   reason: string;
 }) {
@@ -313,20 +317,22 @@ export async function updatePlotDetails(args: {
       }
 
       const plotNumber = args.plotNumber?.trim().toUpperCase() || plot.plotNumber;
+      if (args.plotType !== undefined && !Object.values(PlotType).includes(args.plotType)) blocked("Choose a Plot Type from the list.");
+      const plotType = args.plotType ?? plot.plotType;
       // The unique key would refuse a clash with a raw error; name it instead.
-      if (plotNumber !== plot.plotNumber) {
+      if (plotNumber !== plot.plotNumber || plotType !== plot.plotType) {
         const taken = await tx.plot.findFirst({
-          where: { projectId: plot.projectId, plotType: plot.plotType, plotNumber },
+          where: { projectId: plot.projectId, plotType, plotNumber, id: { not: plot.id } },
           select: { id: true },
         });
-        if (taken) blocked(`Plot ${plotNumber} (${plot.plotType}) already exists in this Project. Use a new number.`);
+        if (taken) blocked(`Plot ${plotNumber} (${plotType}) already exists in this Project. Use a new number.`);
       }
 
       validateBoundaries(plotNumber, args.boundaries);
       const areas = calculateAreas(
         areaInput({
           plotNumber,
-          plotType: plot.plotType,
+          plotType,
           widthFt: args.widthFt,
           lengthFt: args.lengthFt,
           exactAreaSqFt: args.exactAreaSqFt,
@@ -335,11 +341,12 @@ export async function updatePlotDetails(args: {
         })
       );
       const size = sizeColumns(args);
-      const sidesOf = (p: { sideNorthFt: unknown; sideEastFt: unknown; sideSouthFt: unknown; sideWestFt: unknown; sideOtherFt: unknown }) =>
-        [p.sideNorthFt, p.sideEastFt, p.sideSouthFt, p.sideWestFt, p.sideOtherFt].map((v) => (v == null ? null : String(v)));
+      const sidesOf = (p: { sideNorthFt: unknown; sideEastFt: unknown; sideSouthFt: unknown; sideWestFt: unknown; sideOtherFt: unknown; sideOtherCorner: unknown }) =>
+        [p.sideNorthFt, p.sideEastFt, p.sideSouthFt, p.sideWestFt, p.sideOtherFt, p.sideOtherCorner].map((v) => (v == null ? null : String(v)));
 
       const before = {
         plotNumber: plot.plotNumber,
+        plotType: plot.plotType,
         widthFt: plot.widthFt?.toString() ?? null,
         lengthFt: plot.lengthFt?.toString() ?? null,
         areaSqFt: plot.areaSqFt.toFixed(4),
@@ -364,6 +371,7 @@ export async function updatePlotDetails(args: {
         where: { id: args.plotId },
         data: {
           plotNumber,
+          plotType,
           ...size,
           exactAreaSqFt: args.exactAreaSqFt ?? null,
           // A reason belongs to an exact area: cleared back to a regular Plot,
@@ -394,6 +402,7 @@ export async function updatePlotDetails(args: {
 
       const after = {
         plotNumber,
+        plotType,
         widthFt: size.widthFt,
         lengthFt: size.lengthFt,
         areaSqFt: areas.areaSqFt.toFixed(4),

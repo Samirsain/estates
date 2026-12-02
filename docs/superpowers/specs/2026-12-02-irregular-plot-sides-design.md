@@ -95,3 +95,18 @@ No backfill; existing irregular Plots (typed area only) are unchanged.
 
 Exact box widths and order in the grid row; the drawing's proportions and label
 placement; wording of refusals.
+
+## Amendment — 2 Dec 2026 (owner, later the same day)
+
+- **Other cuts a corner.** With a fifth side the MD picks the corner it cuts: **N-E, N-W, S-W, S-E**
+  (`Plot.sideOtherCorner`, enum `PlotCorner`, migration `20261202120000_plot_other_corner`). Other
+  without a corner is refused.
+- **Area for five sides = option B** (owner chose it over the average): the rectangle of the two
+  uncut sides minus the cut triangle. E.g. N-E cut, S 40, W 50, N 30, E 40 → 40 × 50 − (10 × 10 ÷ 2)
+  = 1,950 sq ft (the average gave 1,575). Width × Length saved = the uncut sides. A cut side longer
+  than its uncut opposite is refused. Other's own length is its label, not part of the sum.
+- **Drawing:** the chosen corner is cut, the other three square, every side at its own length;
+  Other is drawn as that edge (it was a caption).
+- **Plot Type:** Agricultural added (`PlotType.AGRICULTURAL`, migration
+  `20261202130000_plot_type_agricultural`, label maps, Public Portal order); Edit Plot can change the
+  Type (refused if that Type + number already exists in the Project).

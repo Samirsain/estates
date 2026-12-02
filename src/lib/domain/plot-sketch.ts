@@ -4,11 +4,14 @@
 // leaves West's foot at the angle that makes East its true length (the most level such angle).
 // Three sides fix a shape: the triangle is drawn true to its lengths.
 
-export type SketchSide = "NORTH" | "EAST" | "SOUTH" | "WEST";
+export type SketchSide = "NORTH" | "EAST" | "SOUTH" | "WEST" | "OTHER";
 export type SketchEdge = { side: SketchSide; x1: number; y1: number; x2: number; y2: number };
+/** The corner a fifth (Other) side cuts (owner, 2 Dec 2026). */
+export type PlotCorner = "NE" | "NW" | "SW" | "SE";
 
-export function sketchEdges(lengths: Partial<Record<SketchSide, number>>): SketchEdge[] {
-  const named = (Object.keys(lengths) as SketchSide[]).filter((side) => (lengths[side] ?? 0) > 0);
+export function sketchEdges(lengths: Partial<Record<SketchSide, number>>, corner?: PlotCorner): SketchEdge[] {
+  const named = (["NORTH", "EAST", "SOUTH", "WEST"] as const).filter((side) => (lengths[side] ?? 0) > 0);
+  if (named.length === 4 && corner && (lengths.OTHER ?? 0) > 0) return cutCorner(lengths as Record<SketchSide, number>, corner);
   if (named.length === 4) {
     const [n, e, s, w] = [lengths.NORTH!, lengths.EAST!, lengths.SOUTH!, lengths.WEST!];
     // South end = (s·cosθ, w + s·sinθ), y down. |South end − North end| = e gives
@@ -48,4 +51,49 @@ export function sketchEdges(lengths: Partial<Record<SketchSide, number>>): Sketc
     { side: left, x1: 0, y1: baseY, x2: apexX, y2: apexY },
     { side: right, x1: a, y1: baseY, x2: apexX, y2: apexY },
   ];
+}
+
+/**
+ * Other cuts one corner; the other three are square. The two uncut sides give the full
+ * width and length; each cut side keeps its own length and Other joins their ends (drawn
+ * at the gap's length, labelled with its typed one). y runs down, North on top.
+ */
+function cutCorner(l: Record<SketchSide, number>, corner: PlotCorner): SketchEdge[] {
+  const width = corner.startsWith("N") ? l.SOUTH : l.NORTH;
+  const length = corner.endsWith("E") ? l.WEST : l.EAST;
+  const edge = (side: SketchSide, x1: number, y1: number, x2: number, y2: number): SketchEdge => ({ side, x1, y1, x2, y2 });
+  switch (corner) {
+    case "NE":
+      return [
+        edge("NORTH", 0, 0, l.NORTH, 0),
+        edge("OTHER", l.NORTH, 0, width, length - l.EAST),
+        edge("EAST", width, length - l.EAST, width, length),
+        edge("SOUTH", 0, length, width, length),
+        edge("WEST", 0, 0, 0, length),
+      ];
+    case "NW":
+      return [
+        edge("NORTH", width - l.NORTH, 0, width, 0),
+        edge("EAST", width, 0, width, length),
+        edge("SOUTH", 0, length, width, length),
+        edge("WEST", 0, length - l.WEST, 0, length),
+        edge("OTHER", 0, length - l.WEST, width - l.NORTH, 0),
+      ];
+    case "SW":
+      return [
+        edge("NORTH", 0, 0, width, 0),
+        edge("EAST", width, 0, width, length),
+        edge("SOUTH", width - l.SOUTH, length, width, length),
+        edge("OTHER", 0, l.WEST, width - l.SOUTH, length),
+        edge("WEST", 0, 0, 0, l.WEST),
+      ];
+    case "SE":
+      return [
+        edge("NORTH", 0, 0, width, 0),
+        edge("EAST", width, 0, width, l.EAST),
+        edge("OTHER", width, l.EAST, l.SOUTH, length),
+        edge("SOUTH", 0, length, l.SOUTH, length),
+        edge("WEST", 0, 0, 0, length),
+      ];
+  }
 }

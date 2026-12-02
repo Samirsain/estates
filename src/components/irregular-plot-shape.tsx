@@ -3,7 +3,7 @@
 // sketch (lengths alone do not fix the shape); three are drawn true. Shared by the CRM Plot
 // page and the Public Portal sheet.
 
-import { sketchEdges, type SketchSide } from "@/lib/domain/plot-sketch";
+import { sketchEdges, type PlotCorner, type SketchSide } from "@/lib/domain/plot-sketch";
 import { formatDimension } from "@/lib/tasks";
 import type { PlotSides } from "./plot-shape";
 
@@ -12,19 +12,26 @@ export function IrregularPlotShape({
   lengths,
   sides,
   other,
+  corner,
 }: {
   plotNumber: string;
   /** Decimal feet as saved, per side; empty or missing sides are left out. */
   lengths: Partial<Record<SketchSide, string>>;
   sides: PlotSides;
-  /** The fifth side, written under the drawing (never part of the shape or the area). */
+  /** The fifth side: drawn at its corner when one is chosen, else written under the drawing. */
   other?: string;
+  /** The corner Other cuts (owner, 2 Dec 2026). */
+  corner?: PlotCorner;
 }) {
+  const typed: Partial<Record<SketchSide, string>> = { ...lengths, OTHER: other };
+  const near = (side: SketchSide) => (side === "OTHER" ? undefined : sides[side]);
+  const otherDrawn = Boolean(other && corner);
   const feet: Partial<Record<SketchSide, number>> = {};
   for (const [side, value] of Object.entries(lengths) as [SketchSide, string | undefined][]) {
     if (value && Number(value) > 0) feet[side] = Number(value);
   }
-  const edges = sketchEdges(feet);
+  if (otherDrawn) feet.OTHER = Number(other);
+  const edges = sketchEdges(feet, otherDrawn ? corner : undefined);
   if (edges.length === 0) return null;
 
   const xs = edges.flatMap((e) => [e.x1, e.x2]);
@@ -44,7 +51,7 @@ export function IrregularPlotShape({
   const cy = ys.reduce((sum, v) => sum + py(v), 0) / ys.length;
 
   const spoken = edges
-    .map((e) => `${e.side.toLowerCase()} ${formatDimension(lengths[e.side]!)}${sides[e.side] ? `, ${sides[e.side]!.label}` : ""}`)
+    .map((e) => `${e.side.toLowerCase()} ${formatDimension(typed[e.side]!)}${near(e.side) ? `, ${near(e.side)!.label}` : ""}`)
     .join("; ");
 
   return (
@@ -54,7 +61,7 @@ export function IrregularPlotShape({
         style={{ maxWidth: `${width}px` }}
         className="mx-auto block h-auto w-full overflow-visible text-foreground"
         role="img"
-        aria-label={`Plot ${plotNumber}, irregular: ${spoken}${other ? `; other side ${formatDimension(other)}` : ""}`}
+        aria-label={`Plot ${plotNumber}, irregular: ${spoken}${other && !otherDrawn ? `; other side ${formatDimension(other)}` : ""}`}
       >
         {edges.map((e) => (
           <line
@@ -63,8 +70,8 @@ export function IrregularPlotShape({
             y1={py(e.y1)}
             x2={px(e.x2)}
             y2={py(e.y2)}
-            strokeWidth={sides[e.side]?.road ? 3 : 1.5}
-            className={sides[e.side]?.road ? "stroke-current" : "stroke-border"}
+            strokeWidth={near(e.side)?.road ? 3 : 1.5}
+            className={near(e.side)?.road ? "stroke-current" : "stroke-border"}
           />
         ))}
         <text x={cx} y={cy} textAnchor="middle" dominantBaseline="middle" className="fill-current text-[15px] font-bold tabular-nums">
@@ -90,14 +97,14 @@ export function IrregularPlotShape({
               className="text-[11px] tabular-nums"
               fill="currentColor"
             >
-              <tspan className="font-bold">{e.side.charAt(0)}</tspan>
-              <tspan className="font-medium">{` ${formatDimension(lengths[e.side]!)}`}</tspan>
-              {sides[e.side] && <tspan className="text-foreground/75">{` · ${sides[e.side]!.label}`}</tspan>}
+              <tspan className="font-bold">{e.side === "OTHER" ? "Other" : e.side.charAt(0)}</tspan>
+              <tspan className="font-medium">{` ${formatDimension(typed[e.side]!)}`}</tspan>
+              {near(e.side) && <tspan className="text-foreground/75">{` · ${near(e.side)!.label}`}</tspan>}
             </text>
           );
         })}
       </svg>
-      {other && <figcaption className="mt-1 text-center text-xs text-muted-foreground">Other side {formatDimension(other)}</figcaption>}
+      {other && !otherDrawn && <figcaption className="mt-1 text-center text-xs text-muted-foreground">Other side {formatDimension(other)}</figcaption>}
     </figure>
   );
 }
