@@ -1963,7 +1963,12 @@ export function EditPlotDetailsDialog({
     sides: { ...plot.sides, ...Object.fromEntries(SIDE_BOXES.map(([key]) => [key, dimensionText(plot.sides[key])])) } as SideTexts,
   });
   // Width and Length follow from the sides while any is typed (owner, 2 Dec 2026).
-  const sided = anySide(form.sides);
+  // Owner, 2 Dec 2026: one small choice for how the size is given — W × L, Sides or Area — and
+  // only that choice's boxes show. It opens on what this Plot already has.
+  const [sizeMode, setSizeMode] = React.useState<"SIZE" | "SIDES" | "AREA">(
+    anySide(plot.sides) ? "SIDES" : plot.exactAreaSqFt ? "AREA" : "SIZE"
+  );
+  const sided = sizeMode === "SIDES";
   const [boundaries, setBoundaries] = React.useState<BoundaryRow[]>(() =>
     SIDES.map((side) => {
       const b = plot.boundaries.find((x) => x.side === side);
@@ -1974,7 +1979,11 @@ export function EditPlotDetailsDialog({
   );
   const [reason, setReason] = React.useState("");
 
-  const preview = derivePreview(form, boundaries, components);
+  const preview = derivePreview(
+    { ...form, sides: sided ? form.sides : NO_SIDES, exactAreaSqFt: sizeMode === "AREA" ? form.exactAreaSqFt : "" },
+    boundaries,
+    components
+  );
   const locked = !["AVAILABLE", "NOT_AVAILABLE"].includes(plot.status);
 
   return (
@@ -2012,7 +2021,7 @@ export function EditPlotDetailsDialog({
             ))}
           </select>
         </Field>
-        {!sided && (
+        {sizeMode === "SIZE" && (
           <>
             <Field label="Width ft">
               <Input
@@ -2034,28 +2043,32 @@ export function EditPlotDetailsDialog({
         )}
       </div>
 
-      {/* An irregular Plot is the exception, and its two fields were taking a
-          third of the form to say nothing on every ordinary Plot. <details> is
-          the native disclosure — no state, no handler, and the inputs stay
-          mounted so a value already stored is still submitted. It opens itself
-          when this Plot has one. */}
-      <details open={Boolean(plot.exactAreaSqFt) || anySide(plot.sides)} className="group">
-        <summary className="cursor-pointer list-none text-[11px] text-muted-foreground hover:text-foreground">
-          <span className="underline underline-offset-2 decoration-dotted">
-            Irregular Plot — its sides, or the area
-          </span>
-        </summary>
-        {/* Owner, 2 Dec 2026: North, East, South, West, Other; the area follows unless typed below. */}
-        <div className="mt-2">
-          <Field label="Sides ft">
-            <SideBoxes
-              sides={form.sides}
-              onChange={(sides) => setForm({ ...form, sides })}
-              className="h-8 w-full min-w-0 rounded-lg border border-input bg-card px-1 text-center text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            />
-          </Field>
-        </div>
-        <div className="mt-2 grid grid-cols-2 gap-2">
+      {/* How the size is given: W × L for an ordinary Plot, Sides or Area for an irregular one. */}
+      <div role="group" aria-label="How the size is given" className="inline-flex rounded-lg border border-input p-0.5 text-xs">
+        {([["SIZE", "W × L"], ["SIDES", "Sides"], ["AREA", "Area"]] as const).map(([mode, label]) => (
+          <button
+            key={mode}
+            type="button"
+            aria-pressed={sizeMode === mode}
+            onClick={() => setSizeMode(mode)}
+            className={`rounded-md px-3 py-1 transition-colors ${
+              sizeMode === mode ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {/* North, East, South, West (full sides) and Other (the cut corner's slant). */}
+      {sided && (
+        <SideBoxes
+          sides={form.sides}
+          onChange={(sides) => setForm({ ...form, sides })}
+          className="h-8 w-full min-w-0 rounded-lg border border-input bg-card px-1 text-center text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        />
+      )}
+      {sizeMode === "AREA" && (
+        <div className="grid grid-cols-2 gap-2">
           <Field label="Area sq ft">
             <Input
               className="h-8"
@@ -2073,7 +2086,7 @@ export function EditPlotDetailsDialog({
             />
           </Field>
         </div>
-      </details>
+      )}
 
       <p className="text-[11px] text-muted-foreground">
         Boundaries
@@ -2124,8 +2137,9 @@ export function EditPlotDetailsDialog({
                 widthFt: sided ? undefined : parseDimension(form.widthFt) || undefined,
                 lengthFt: sided ? undefined : parseDimension(form.lengthFt) || undefined,
                 sides: sided ? parsedSides(form.sides) : undefined,
-                exactAreaSqFt: form.exactAreaSqFt || undefined,
-                exactAreaReason: form.exactAreaReason || undefined,
+                // Only the chosen way is sent: an Area typed earlier is dropped when Sides or W × L is chosen.
+                exactAreaSqFt: sizeMode === "AREA" ? form.exactAreaSqFt || undefined : undefined,
+                exactAreaReason: sizeMode === "AREA" ? form.exactAreaReason || undefined : undefined,
                 boundaries: boundaries.map((b) => ({
                   side: b.side as "NORTH",
                   kind: b.kind as "ROAD",
