@@ -2017,22 +2017,13 @@ export function EditPlotDetailsDialog({
     boundaries,
     components
   );
-  const locked = !["AVAILABLE", "NOT_AVAILABLE"].includes(plot.status);
-
   return (
     <Modal title={`Edit Plot Details — ${plot.plotNumber}`} onClose={onClose}>
       {/* Modal spaces its children by 16px. Every block here was a child, so
           seven gaps cost more height than any single control on the form. One
           wrapper makes them one child, spaced by this. */}
       <div className="space-y-2">
-      {locked && (
-        <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11px] leading-relaxed text-amber-900">
-          {/* Owner, 2 Dec 2026: an MD's correction carries into the frozen Location Charge. */}
-          This Plot is {STATUS_LABEL[plot.status] ?? plot.status}. The correction is recorded, and the
-          Location Charge frozen on its Hold or Booking is worked out again from the new sides. The
-          plot price already set stays as it is.
-        </p>
-      )}
+      {/* No booked-Plot warning (owner, 2 Dec 2026): the MD's correction simply carries into the frozen Location Charge. */}
 
       {/* Plot No. and Type side by side, Width and Length under them (Type correctable, owner 2 Dec 2026). */}
       <div className="grid grid-cols-2 gap-2">
