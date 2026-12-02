@@ -313,7 +313,10 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
   }
 
   /** The booking's open sale-commission line, which CM sets (a booking has at most one). */
-  const commissionLineOf = (bookingId: string) => commission.find((c) => c.bookingId === bookingId && c.payment === "NOT_PAID");
+  // An unpaid line, or one the MD removed (listed as CANCELLED): the worksheet decides a plot's
+  // commission, so a removed one can be set again here (owner, 2 Dec 2026).
+  const commissionLineOf = (bookingId: string) => commission.find((c) => c.bookingId === bookingId && (c.payment === "NOT_PAID" || c.payment === "CANCELLED"));
+  const removedLine = (bookingId: string) => commissionLineOf(bookingId)?.payment === "CANCELLED";
   function setupOf(bookingId: string) {
     const line = commissionLineOf(bookingId);
     return setups[bookingId] ?? emptySetup();
@@ -332,7 +335,8 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
   }
   /** A row with the CM % applied: the CM box shows rupees, that % of the row's Amt (owner, 2 Dec 2026). */
   function withCm(row: ReturnType<typeof emptySetup>, bookingId: string, total: string, percent: string) {
-    if (!percent || !commissionLineOf(bookingId)) return row;
+    // A removed commission is never brought back by a fill: only a CM typed in its own row does that.
+    if (!percent || !commissionLineOf(bookingId) || removedLine(bookingId)) return row;
     return { ...row, cm: cmFromPercent(total, percent) ?? "" };
   }
   /** One % for every row's CM; each row shows the rupees. Empty goes back to each row's default. */
@@ -341,7 +345,7 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
     setSetups((all) => {
       const out = { ...all };
       for (const b of newPlots) {
-        if (!commissionLineOf(b.id)) continue;
+        if (!commissionLineOf(b.id) || removedLine(b.id)) continue;
         const row = all[b.id] ?? emptySetup();
         out[b.id] = next === "" ? { ...row, message: "", cm: null } : { ...withCm(row, b.id, row.total, next), message: "" };
       }
@@ -366,9 +370,15 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
       if (result.ok) {
         // The price is saved, so the plot leaves this table: any CM outcome goes to the notice.
         const line = commissionLineOf(booking.id);
-        const saved = cm.trim() && line ? await saveCommissionPayoutAction(line.recordId, cm) : null;
+        // CM 0 removes an unpaid commission; any other CM sets it (and brings back a removed one).
+        const zero = cm.trim() !== "" && Number(cm.replace(/,/g, "")) === 0;
+        const saved = !line || !cm.trim()
+          ? null
+          : zero
+            ? line.payment === "NOT_PAID" ? await removeCommissionAction(line.recordId) : null
+            : await saveCommissionPayoutAction(line.recordId, cm);
         setSetups((all) => { const next = { ...all }; delete next[booking.id]; return next; });
-        setNotice(saved && !saved.ok ? `${result.message} CM not saved: ${saved.error}` : saved ? `${result.message} CM saved.` : result.message);
+        setNotice(saved && !saved.ok ? `${result.message} CM not saved: ${saved.error}` : saved ? `${result.message} ${zero ? "CM removed." : "CM saved."}` : result.message);
         await loadCommission(projectId);
       } else editSetup(booking.id, { message: result.error });
       await load(booking.id);
@@ -487,7 +497,9 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
               const line = commissionLineOf(plot.id);
               const points = pointsForAmount(setup.total, formula);
               // Owner 2 Dec 2026: CM starts at the Project's default rate (e.g. 1%) of the total until the MD changes it.
-              const cm = setup.cm ?? (line ? shownCm({ total: setup.total, saved: line.amount, percent: line.percent, inPercent: false }) : "");
+              // A removed commission starts empty, so pressing RECORD for the price alone never brings it back.
+              const removed = line?.payment === "CANCELLED";
+              const cm = setup.cm ?? (line && !removed ? shownCm({ total: setup.total, saved: line.amount, percent: line.percent, inPercent: false }) : "");
               const cmRupees = cm;
               const problem = setup.message || (setup.total && !points ? (formula === "" ? "Enter the S.F. above." : "Check the plot total and S.F.") : "") ||
                 (!setup.date || setup.date > istDay(new Date()) ? "Choose today or an earlier price date." : "") ||
@@ -504,7 +516,7 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
                   </td>
                   <td className={CELL}>{line ? <div className="relative">
                     <Input aria-label={`CM (commission) for plot ${plot.plot}`} className={FIELD} inputMode="decimal"
-                      autoComplete="off" placeholder="Not set" disabled={busy} value={cm}
+                      autoComplete="off" placeholder={removed ? "Removed" : "Not set"} disabled={busy} value={cm}
                       onChange={(e) => editSetup(plot.id, { cm: formatRupeeTyping(e.target.value) })} />
                   </div> : "—"}</td>
                   <td className={CELL}><Input aria-label={`Price date for plot ${plot.plot}`} className={FIELD} type="date" disabled={busy}
