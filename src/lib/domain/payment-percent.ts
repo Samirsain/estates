@@ -132,6 +132,28 @@ export function cmPercentOf(total: string, cm: string): string {
 }
 
 /**
+ * One rate per sq ft fills a plot's Amt (owner, 2 Dec 2026): sq ft × rate + the booking's PLC %,
+ * half up to the paisa, as the Amt box types it ("25,20,000.00"). Worked out in the browser only:
+ * the rate and the total are never sent. Null for an unreadable or zero rate or area.
+ */
+export function totalFromRate(areaSqFt: string, rate: string, plcPercent: string): string | null {
+  const units = (text: string) => {
+    const t = text.trim();
+    if (!/^\d+(\.\d{1,4})?$/.test(t)) return null;
+    const [whole, frac = ""] = t.split(".");
+    return BigInt(whole) * 10_000n + BigInt(frac.padEnd(4, "0"));
+  };
+  const perSqFt = parseRupees(rate);
+  const area = units(areaSqFt);
+  const plc = units(plcPercent || "0");
+  if ("error" in perSqFt || area === null || plc === null || area <= 0n) return null;
+  // area and PLC carry four places each; (100% + PLC) is 1,000,000 + plc in those units.
+  const scale = 10n ** 10n;
+  const paise = (perSqFt.paise * area * (1_000_000n + plc) + scale / 2n) / scale;
+  return formatRupeeTyping(`${paise / 100n}.${(paise % 100n).toString().padStart(2, "0")}`);
+}
+
+/**
  * What a CM box shows before the MD types in it (owner, 2 Dec 2026): the saved CM, else the
  * booking's frozen rate (the Project's default, e.g. 1%) of the plot total — in % or rupees.
  */
