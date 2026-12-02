@@ -596,6 +596,69 @@ export async function revisePlcRules(args: {
  * which version applies is a different correction and must not ride in on this
  * one.
  */
+/**
+ * Re-derives a frozen PLC snapshot from the Plot's boundaries as they stand now, against the
+ * rule version it froze, and points every Hold, Booking and Change Plot request at the new one.
+ * Shared by correctPlcSnapshot and by an MD's correction of a booked Plot (owner, 2 Dec 2026).
+ */
+export async function rebuildPlcSnapshot(tx: Tx, snapshotId: string, actorRef: string, reason: string) {
+  const old = await tx.plcSnapshot.findUnique({
+    where: { id: snapshotId },
+    include: { ruleVersion: { include: { components: true } }, plot: { include: { boundaries: true } } },
+  });
+  if (!old) blocked("That PLC snapshot no longer exists.");
+  if (!old.isCurrent) {
+    blocked("That PLC snapshot has already been superseded. Correct the current one instead.");
+  }
+
+  // The correction re-derives from the Plot's boundaries as they stand now,
+  // against the rule version the snapshot froze. There is no applicability
+  // to retype: an authorised Plot correction fixes the boundary, and this
+  // carries that fix into the frozen record (PRD §8.7).
+  let rebuilt: ReturnType<typeof buildPlcSnapshot>;
+  try {
+    rebuilt = buildPlcSnapshot(old.plot.boundaries, plcRules(old.ruleVersion.components));
+  } catch (error) {
+    // PLC spec §5.3 — a configuration that cannot be evaluated is refused,
+    // never quietly reduced to a smaller total.
+    blocked(
+      error instanceof Error ? error.message : "The corrected PLC applicability is not valid."
+    );
+  }
+
+  const corrected = await tx.plcSnapshot.create({
+    data: {
+      ruleVersionId: old.ruleVersionId,
+      plotId: old.plotId,
+      components: rebuilt!.components as never,
+      totalPercent: rebuilt!.totalPercent.toFixed(4),
+      correctionReason: reason.trim(),
+      correctedBy: actorRef,
+    },
+  });
+
+  await tx.plcSnapshot.update({
+    where: { id: old.id },
+    data: { isCurrent: false, supersededById: corrected.id },
+  });
+
+  // Everything that was reading the old snapshot now reads the corrected
+  // one. The old row keeps its own numbers for History.
+  await tx.hold.updateMany({
+    where: { plcSnapshotId: old.id },
+    data: { plcSnapshotId: corrected.id },
+  });
+  await tx.booking.updateMany({
+    where: { plcSnapshotId: old.id },
+    data: { plcSnapshotId: corrected.id },
+  });
+  await tx.changePlotRequest.updateMany({
+    where: { replacementPlcSnapshotId: old.id },
+    data: { replacementPlcSnapshotId: corrected.id },
+  });
+  return { old, corrected };
+}
+
 export async function correctPlcSnapshot(args: {
   idempotencyKey: string;
   actorRef: string;
@@ -618,60 +681,7 @@ export async function correctPlcSnapshot(args: {
       payload: { snapshotId: args.snapshotId },
     },
     async (tx) => {
-      const old = await tx.plcSnapshot.findUnique({
-        where: { id: args.snapshotId },
-        include: { ruleVersion: { include: { components: true } }, plot: { include: { boundaries: true } } },
-      });
-      if (!old) blocked("That PLC snapshot no longer exists.");
-      if (!old.isCurrent) {
-        blocked("That PLC snapshot has already been superseded. Correct the current one instead.");
-      }
-
-      // The correction re-derives from the Plot's boundaries as they stand now,
-      // against the rule version the snapshot froze. There is no applicability
-      // to retype: an authorised Plot correction fixes the boundary, and this
-      // carries that fix into the frozen record (PRD §8.7).
-      let rebuilt: ReturnType<typeof buildPlcSnapshot>;
-      try {
-        rebuilt = buildPlcSnapshot(old.plot.boundaries, plcRules(old.ruleVersion.components));
-      } catch (error) {
-        // PLC spec §5.3 — a configuration that cannot be evaluated is refused,
-        // never quietly reduced to a smaller total.
-        blocked(
-          error instanceof Error ? error.message : "The corrected PLC applicability is not valid."
-        );
-      }
-
-      const corrected = await tx.plcSnapshot.create({
-        data: {
-          ruleVersionId: old.ruleVersionId,
-          plotId: old.plotId,
-          components: rebuilt!.components as never,
-          totalPercent: rebuilt!.totalPercent.toFixed(4),
-          correctionReason: args.reason.trim(),
-          correctedBy: args.actorRef,
-        },
-      });
-
-      await tx.plcSnapshot.update({
-        where: { id: old.id },
-        data: { isCurrent: false, supersededById: corrected.id },
-      });
-
-      // Everything that was reading the old snapshot now reads the corrected
-      // one. The old row keeps its own numbers for History.
-      await tx.hold.updateMany({
-        where: { plcSnapshotId: old.id },
-        data: { plcSnapshotId: corrected.id },
-      });
-      await tx.booking.updateMany({
-        where: { plcSnapshotId: old.id },
-        data: { plcSnapshotId: corrected.id },
-      });
-      await tx.changePlotRequest.updateMany({
-        where: { replacementPlcSnapshotId: old.id },
-        data: { replacementPlcSnapshotId: corrected.id },
-      });
+      const { old, corrected } = await rebuildPlcSnapshot(tx, args.snapshotId, args.actorRef, args.reason);
 
       return {
         result: {

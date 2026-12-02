@@ -239,9 +239,12 @@ export function plotIsCommitted(status: PlotStatus): boolean {
   return COMMITTED_STATUSES.includes(status);
 }
 
-/** Plot details are the Plot's own facts until a Booking freezes them. */
-export function canEditPlotDetails(status: PlotStatus): boolean {
-  return !plotIsCommitted(status);
+/**
+ * Plot details are the Plot's own facts until a Booking freezes them — except for the MD
+ * (owner, 2 Dec 2026), who corrects a booked Plot too; its frozen Location Charge follows.
+ */
+export function canEditPlotDetails(status: PlotStatus, actorRole?: string): boolean {
+  return actorRole === "MD" || !plotIsCommitted(status);
 }
 
 /**

@@ -762,7 +762,7 @@ export default async function PlotDetailPage({ params }: { params: Promise<{ plo
               // the server is going to refuse it.
               canSetup={canSetup}
               canDelete={canDelete}
-              canEdit={canEditPlotDetails(plot.status)}
+              canEdit={canEditPlotDetails(plot.status, actor.role)}
               canRestrict={canRestrict}
               deleteBlocker={deleteBlocker}
             />

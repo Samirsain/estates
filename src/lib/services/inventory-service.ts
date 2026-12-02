@@ -16,6 +16,7 @@ import {
 } from "@/lib/domain/inventory";
 import { blocked, lockPlot, runCommand, type Tx } from "./command";
 import { plcRules } from "./plc-service";
+import { rebuildPlcSnapshot } from "./project-service";
 
 export type BoundaryInput = {
   side: BoundarySide;
@@ -309,7 +310,8 @@ export async function updatePlotDetails(args: {
       // The Plot's width, length and sides are frozen into a submitted Booking
       // Request and into the PLC beside it. Editing them here would not correct
       // that Booking, only disagree with it.
-      if (!canEditPlotDetails(plot.status)) {
+      // Owner, 2 Dec 2026: the MD corrects a booked Plot too; anyone else still corrects it through the Booking.
+      if (!canEditPlotDetails(plot.status, args.actorRole)) {
         blocked(
           `Plot ${plot.plotNumber} is ${plot.status.replaceAll("_", " ").toLowerCase()}. Its ` +
             `dimensions and sides are frozen into the Booking; correct them through the Booking.`
@@ -396,6 +398,18 @@ export async function updatePlotDetails(args: {
         } catch {
           // An unevaluable configuration is a PLC problem, not a reason to
           // refuse a boundary correction that may be what fixes it.
+          plcSnapshotNeedsCorrection = true;
+        }
+      }
+
+      // Owner, 2 Dec 2026 (B): the MD's correction carries into the Location Charge frozen on the
+      // Hold or Booking at once — re-derived from the new sides against the rule version it froze.
+      // A configuration that cannot be evaluated leaves it for the separate correction, as before.
+      if (plcSnapshotNeedsCorrection && args.actorRole === "MD" && frozen) {
+        try {
+          await rebuildPlcSnapshot(tx, frozen.id, args.actorRef, `Corrected with the Plot by MD: ${args.reason}`);
+          plcSnapshotNeedsCorrection = false;
+        } catch {
           plcSnapshotNeedsCorrection = true;
         }
       }

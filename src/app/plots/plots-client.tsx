@@ -2027,9 +2027,10 @@ export function EditPlotDetailsDialog({
       <div className="space-y-2">
       {locked && (
         <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11px] leading-relaxed text-amber-900">
-          This Plot is {STATUS_LABEL[plot.status] ?? plot.status}. The
-          correction is allowed and recorded, but a Location Charge already frozen against a Hold
-          or Booking does not move with it.
+          {/* Owner, 2 Dec 2026: an MD's correction carries into the frozen Location Charge. */}
+          This Plot is {STATUS_LABEL[plot.status] ?? plot.status}. The correction is recorded, and the
+          Location Charge frozen on its Hold or Booking is worked out again from the new sides. The
+          plot price already set stays as it is.
         </p>
       )}
 
