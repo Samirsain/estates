@@ -45,3 +45,10 @@ the server, against the worksheet's privacy design.
 ## Left to the builder
 
 Box widths in the heading; hint wording.
+
+## Amendment — 2 Dec 2026 (owner, after trying it)
+
+- The CM box in the heading takes the %, and **every row shows the CM in rupees** (that % of the row's Amt);
+  per-row % entry is gone. A new rate, or a typed Amt, recomputes that row's CM while the % is set.
+- Both heading boxes sit **beside** their tick, not below it.
+- The "1,350 sq ft · PLC 0%" line under each Amt is **removed**.
