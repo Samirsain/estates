@@ -8,8 +8,11 @@ import {
   calculateAreas,
   canEditPlotDetails,
   canSetRestriction,
+  hasSides,
   plotReturnState,
+  sidesSize,
   type AreaInput,
+  type PlotSideLengths,
 } from "@/lib/domain/inventory";
 import { blocked, lockPlot, runCommand, type Tx } from "./command";
 import { plcRules } from "./plc-service";
@@ -30,6 +33,8 @@ export type PlotRow = {
   lengthFt?: string;
   exactAreaSqFt?: string;
   exactAreaReason?: string;
+  /** Irregular Plot sides (owner, 2 Dec 2026); when given, Width and Length are their averages. */
+  sides?: PlotSideLengths;
   /** No PLC field: applicability derives from these (PLC spec §4.1). */
   boundaries?: BoundaryInput[];
 };
@@ -77,6 +82,16 @@ function areaInput(row: PlotRow): AreaInput {
   for (const [name, side] of [["Width", row.widthFt], ["Length", row.lengthFt]] as const) {
     if (side && !(Number(side) > 0)) blocked(`Plot ${row.plotNumber}: ${name} must be a number of feet, such as 40'6".`);
   }
+  // Sides (owner, 2 Dec 2026) are checked here so the refusal names the Plot; a typed
+  // exact area still wins, and the sides are kept for the drawing.
+  if (hasSides(row.sides)) {
+    try {
+      sidesSize(row.sides!);
+    } catch (error) {
+      blocked(`Plot ${row.plotNumber}: ${error instanceof Error ? error.message : "check the sides."}`);
+    }
+    if (!row.exactAreaSqFt) return { kind: "SIDES", sides: row.sides! };
+  }
   if (row.exactAreaSqFt) {
     return {
       kind: "EXACT",
@@ -85,9 +100,25 @@ function areaInput(row: PlotRow): AreaInput {
     };
   }
   if (!row.widthFt || !row.lengthFt) {
-    throw new Error(`Plot ${row.plotNumber}: enter Width and Length, or an exact area with a reason.`);
+    throw new Error(`Plot ${row.plotNumber}: enter Width and Length, the sides, or an exact area with a reason.`);
   }
   return { kind: "REGULAR", widthFt: row.widthFt, lengthFt: row.lengthFt };
+}
+
+/** Width, Length and the five sides as saved: with sides, Width and Length are their averages (null for three). */
+function sizeColumns(row: { widthFt?: string; lengthFt?: string; sides?: PlotSideLengths }) {
+  const sides = hasSides(row.sides) ? row.sides! : null;
+  const size = sides ? sidesSize(sides) : null;
+  const value = (v: string | undefined) => (v?.trim() ? v.trim() : null);
+  return {
+    widthFt: size ? (size.widthFt?.toFixed(3) ?? null) : (row.widthFt ?? null),
+    lengthFt: size ? (size.lengthFt?.toFixed(3) ?? null) : (row.lengthFt ?? null),
+    sideNorthFt: value(sides?.northFt),
+    sideEastFt: value(sides?.eastFt),
+    sideSouthFt: value(sides?.southFt),
+    sideWestFt: value(sides?.westFt),
+    sideOtherFt: value(sides?.otherFt),
+  };
 }
 
 /**
@@ -175,8 +206,7 @@ export async function prepareInventory(args: {
           projectId: args.projectId,
           plotNumber: row.plotNumber,
           plotType: row.plotType,
-          widthFt: row.widthFt ?? null,
-          lengthFt: row.lengthFt ?? null,
+          ...sizeColumns(row),
           exactAreaSqFt: row.exactAreaSqFt ?? null,
           exactAreaReason: row.exactAreaReason ?? null,
           areaSqFt: areas.areaSqFt.toFixed(4),
@@ -241,6 +271,8 @@ export async function updatePlotDetails(args: {
   lengthFt?: string;
   exactAreaSqFt?: string;
   exactAreaReason?: string;
+  /** Irregular Plot sides (owner, 2 Dec 2026). */
+  sides?: PlotSideLengths;
   boundaries: BoundaryInput[];
   reason: string;
 }) {
@@ -299,8 +331,12 @@ export async function updatePlotDetails(args: {
           lengthFt: args.lengthFt,
           exactAreaSqFt: args.exactAreaSqFt,
           exactAreaReason: args.exactAreaReason,
+          sides: args.sides,
         })
       );
+      const size = sizeColumns(args);
+      const sidesOf = (p: { sideNorthFt: unknown; sideEastFt: unknown; sideSouthFt: unknown; sideWestFt: unknown; sideOtherFt: unknown }) =>
+        [p.sideNorthFt, p.sideEastFt, p.sideSouthFt, p.sideWestFt, p.sideOtherFt].map((v) => (v == null ? null : String(v)));
 
       const before = {
         plotNumber: plot.plotNumber,
@@ -311,6 +347,8 @@ export async function updatePlotDetails(args: {
         // say what they were before.
         exactAreaSqFt: plot.exactAreaSqFt?.toString() ?? null,
         exactAreaReason: plot.exactAreaReason ?? null,
+        // North, East, South, West, Other (owner, 2 Dec 2026).
+        sides: sidesOf(plot),
         boundaries: plot.boundaries.map((b) => ({
           side: b.side,
           kind: b.kind,
@@ -326,8 +364,7 @@ export async function updatePlotDetails(args: {
         where: { id: args.plotId },
         data: {
           plotNumber,
-          widthFt: args.widthFt ?? null,
-          lengthFt: args.lengthFt ?? null,
+          ...size,
           exactAreaSqFt: args.exactAreaSqFt ?? null,
           // A reason belongs to an exact area: cleared back to a regular Plot,
           // the old reason stayed and the page kept an "Override reason" row.
@@ -357,11 +394,12 @@ export async function updatePlotDetails(args: {
 
       const after = {
         plotNumber,
-        widthFt: args.widthFt ?? null,
-        lengthFt: args.lengthFt ?? null,
+        widthFt: size.widthFt,
+        lengthFt: size.lengthFt,
         areaSqFt: areas.areaSqFt.toFixed(4),
         exactAreaSqFt: args.exactAreaSqFt ?? null,
         exactAreaReason: args.exactAreaReason ?? null,
+        sides: sidesOf(size),
         boundaries: boundaryRows(args.boundaries),
       };
 
