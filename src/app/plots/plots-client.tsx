@@ -419,17 +419,21 @@ function SideBoxes({ sides, onChange, className }: { sides: SideTexts; onChange:
   return (
     <div className="grid grid-cols-5 gap-1">
       {/* The corner comes first in the reading order only once Other is typed: it sits under the boxes. */}
+      {/* Owner, 2 Dec 2026: each box keeps its side's short name above it, so a filled box still
+          says which side it is (the placeholder disappears once typed). */}
       {SIDE_BOXES.map(([key, short, name]) => (
-        <input
-          key={key}
-          className={className}
-          aria-label={key === "otherFt" ? "Other: the cut corner's slant" : `${name} side`}
-          // Owner, 2 Dec 2026 (entry B): N, E, S, W are the full sides; Other is the slant across the cut corner.
-          title={key === "otherFt" ? "Other: the slant across the cut corner (N, E, S, W stay full)" : `${name} side (full length)`}
-          placeholder={short}
-          value={sides[key]}
-          onChange={sizeChange(sides[key], (v) => onChange({ ...sides, [key]: v }))}
-        />
+        <label key={key} className="grid min-w-0 gap-0.5">
+          <span aria-hidden="true" className="text-center text-[10px] font-semibold uppercase leading-none text-muted-foreground">{short}</span>
+          <input
+            className={className}
+            aria-label={key === "otherFt" ? "Other: the cut corner's slant" : `${name} side`}
+            // Owner, 2 Dec 2026 (entry B): N, E, S, W are the full sides; Other is the slant across the cut corner.
+            title={key === "otherFt" ? "Other: the slant across the cut corner (N, E, S, W stay full)" : `${name} side (full length)`}
+            placeholder={short}
+            value={sides[key]}
+            onChange={sizeChange(sides[key], (v) => onChange({ ...sides, [key]: v }))}
+          />
+        </label>
       ))}
       {sides.otherFt.trim() !== "" && (
         <select
@@ -2043,7 +2047,7 @@ export function EditPlotDetailsDialog({
         </summary>
         {/* Owner, 2 Dec 2026: North, East, South, West, Other; the area follows unless typed below. */}
         <div className="mt-2">
-          <Field label="Sides ft (N, E, S, W, Other)">
+          <Field label="Sides ft">
             <SideBoxes
               sides={form.sides}
               onChange={(sides) => setForm({ ...form, sides })}
