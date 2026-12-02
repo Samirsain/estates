@@ -20,7 +20,7 @@ import { notFound } from "next/navigation";
 import { Box, ChevronDown, Layers, Map as MapIcon, MapPin } from "lucide-react";
 import { db } from "@/lib/db";
 import { formatPlotSize, formatQuantity } from "@/lib/tasks";
-import { locationChargeLabel } from "@/lib/domain/inventory";
+import { drawnSides, locationChargeLabel, sideTexts } from "@/lib/domain/inventory";
 import { plotSides } from "@/components/plot-shape";
 import { publicPlotStatus } from "@/lib/domain/public-portal";
 import { siteLayout } from "@/lib/project-layouts";
@@ -87,6 +87,11 @@ export default async function PublicProjectPage({ params }: { params: Promise<{ 
         restriction: true,
         widthFt: true,
         lengthFt: true,
+        sideNorthFt: true,
+        sideEastFt: true,
+        sideSouthFt: true,
+        sideWestFt: true,
+        sideOtherFt: true,
         areaSqFt: true,
         areaSqYd: true,
         areaSqM: true,
@@ -112,9 +117,11 @@ export default async function PublicProjectPage({ params }: { params: Promise<{ 
             `${formatQuantity(plot.areaSqM.toDecimalPlaces(2).toString())} sq m`,
           ],
           facing: facingLines(locationChargeLabel(plot.boundaries)),
-          // The drawing the CRM Plot page shows (owner, 23 Nov 2026); none for an irregular Plot.
-          shape:
-            plot.widthFt && plot.lengthFt
+          // The drawing the CRM Plot page shows (owner, 23 Nov 2026): from the sides for an
+          // Irregular Plot measured by them (2 Dec 2026), else Width × Length, else none.
+          shape: drawnSides(sideTexts(plot))
+            ? { ...drawnSides(sideTexts(plot))!, sides: plotSides(plot.boundaries) }
+            : plot.widthFt && plot.lengthFt
               ? {
                   widthFt: plot.widthFt.toString(),
                   lengthFt: plot.lengthFt.toString(),

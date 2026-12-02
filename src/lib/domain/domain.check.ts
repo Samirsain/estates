@@ -169,6 +169,7 @@ import {
   validateChangePlot,
 } from "./acquisition.ts";
 import { istDay, formatIst, formatIstDateTime, parseDimension } from "../tasks.ts";
+import { sketchEdges } from "./plot-sketch.ts";
 import { allocate, CREDIT_REASON, creditStatus, validateTripSettings, type AllocatableCredit } from "./trip.ts";
 import { MAX_TOKENS, allocate as allocateTokens, tokenFigures, validateBusinessDay, validateTokenQuantity } from "./tokens.ts";
 import { createsInviteCycle } from "./network.ts";
@@ -3234,6 +3235,18 @@ assert.equal(addDays("", 1), "");
   assert.throws(() => sidesSize({ northFt: "0", eastFt: "40", westFt: "50" }));
   assert.equal(sidesSize({ northFt: parseDimension(`30'6"`), southFt: "30.5", eastFt: "40", westFt: "40" }).widthFt!.toString(), "30.5");
   assert.equal(calculateAreas({ kind: "SIDES", sides: { northFt: "30", southFt: "34", eastFt: "50", westFt: "46" } }).areaSqYd.toString(), "170.6667");
+
+  // The drawing: North on top, South below at their own lengths, joined on the West edge;
+  // a triangle drawn true to its three lengths, whatever the three are named.
+  const q = sketchEdges({ NORTH: 30, SOUTH: 34, EAST: 50, WEST: 46 });
+  assert.deepEqual(q.find((e) => e.side === "SOUTH"), { side: "SOUTH", x1: 0, y1: 48, x2: 34, y2: 48 });
+  const t = sketchEdges({ NORTH: 30, WEST: 40, EAST: 50 });
+  const edge = (s: string) => t.find((e) => e.side === s)!;
+  const len = (e: { x1: number; y1: number; x2: number; y2: number }) => Math.round(Math.hypot(e.x2 - e.x1, e.y2 - e.y1));
+  assert.deepEqual([len(edge("NORTH")), len(edge("WEST")), len(edge("EAST"))], [30, 40, 50], "the triangle is drawn true to its lengths");
+  const odd = sketchEdges({ NORTH: 30, SOUTH: 40, EAST: 50 });
+  assert.equal(odd.length, 3, "odd names still draw");
+  assert.deepEqual(odd.map(len).sort((a, b) => a - b), [30, 40, 50]);
 }
 
 console.log("domain.check.ts OK");
