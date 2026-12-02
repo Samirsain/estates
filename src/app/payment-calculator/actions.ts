@@ -20,6 +20,7 @@ import { istDay } from "@/lib/tasks";
 import {
   listProjectCommission,
   payWorksheetCommission,
+  removeWorksheetCommission,
   saveCommissionPayout,
   type WorksheetCommission,
 } from "@/lib/services/worksheet-commission-service";
@@ -160,6 +161,20 @@ export async function saveCommissionPayoutAction(recordId: string, amount: strin
     if (typeof recordId !== "string" || typeof amount !== "string") return { ok: false, error: "Check the commission amount." };
     await saveCommissionPayout({ actorRef: actor.staffAccountId, actorRole: actor.role, recordId, amount });
     return { ok: true, message: "Commission saved." };
+  } catch (error) {
+    return { ok: false, error: actionErrorText(error) };
+  }
+}
+
+/** Owner 2 Dec 2026 — MD removes one plot's unpaid sale commission (CM 0 in the worksheet). */
+export async function removeCommissionAction(recordId: string): Promise<CalculatorResult> {
+  try {
+    const actor = await mdOnly();
+    if (typeof recordId !== "string") return { ok: false, error: "This commission line has changed. Reopen the worksheet." };
+    await removeWorksheetCommission({ actorRef: actor.staffAccountId, actorRole: actor.role, recordId });
+    revalidatePath("/bookings");
+    revalidatePath("/dashboard");
+    return { ok: true, message: "Commission removed." };
   } catch (error) {
     return { ok: false, error: actionErrorText(error) };
   }

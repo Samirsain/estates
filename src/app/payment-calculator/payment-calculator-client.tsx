@@ -11,7 +11,12 @@ import { emptyReceipt, PAYMENT_EXCEEDS, pointsForAmount, prepareReceipts, type R
 import type { StaffRole } from "@/lib/security/permissions";
 import { formatIst, istDay } from "@/lib/tasks";
 import {
+  cmFromPercent,
+  cmPercentOf,
+  cmRowStep,
+  formatPercentTyping,
   formatRupeeTyping,
+  shownCm,
   fromUnits,
   instalmentRows,
   openingBalance,
@@ -27,12 +32,14 @@ import {
   loadCalculatorBookingsAction,
   loadProjectCommissionAction,
   payCommissionAction,
+  removeCommissionAction,
   reversePaymentAction,
   saveCommissionPayoutAction,
   savePlotTokensAction,
   type CalculatorBookingView,
 } from "./actions";
 import type { WorksheetCommission } from "@/lib/services/worksheet-commission-service";
+import { earlyPayable } from "@/lib/domain/commission";
 
 type BookingOption = {
   id: string;
@@ -42,8 +49,10 @@ type BookingOption = {
   plot: string;
   plotType: string;
   status: string;
-  customer: string;
-  customerId: string | null;
+  /** The booking's Customer, or its Member when booked without a Customer. */
+  person: string;
+  personId: string | null;
+  personType: "Customer" | "Member";
 };
 
 const SELECT = "h-10 w-full rounded-lg border border-input bg-card px-3 text-sm focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50";
@@ -54,11 +63,14 @@ const day = (d: string) => formatIst(`${d}T00:00:00+05:30`);
 
 type Prepared = ReturnType<typeof prepareReceipts>[number];
 // Owner 1 Dec 2026: headings in caps (CSS), Payments → Received, Amount → Amt, Reference No. → Ref.No., no rupee sign.
-const COLUMNS = ["Plot", "Amt", "Pts", "Date", "Ref.No.", "Record"];
+// 2 Dec 2026: Customer / Member beside the plot, like Member in CM, so the right booking is plain while recording.
+// 2 Dec 2026: no Pts column on screen (points are still worked out and saved).
+const COLUMNS = ["Plot", "Customer / Member", "Amt", "Date", "Ref.No.", "Record"];
 // Owner 30 Nov 2026: plot points use the S.F. above (1 Dec: not shown as a column); CM is the plot's commission in rupees, saved with the price.
-// 1 Dec 2026: caption "Total amt & CM" (was New plot price); Pts = Amt and CM-PTS = CM through the S.F. above (shown only).
-const NEW_PLOT_COLUMNS = ["Plot", "Amt", "Pts", "CM", "CM-PTS", "Date", "Record"];
-const emptySetup = () => ({ total: "", cm: "", date: istDay(new Date()), message: "" });
+// 1 Dec 2026: caption "Total amt & CM" (was New plot price). 2 Dec: Pts and CM-PTS no longer shown (Amt still saves as points through the S.F. above).
+const NEW_PLOT_COLUMNS = ["Plot", "Amt", "CM", "Date", "Record"];
+// cm null = not typed yet: the box shows the saved CM or the Project's default rate (shownCm).
+const emptySetup = () => ({ total: "", cm: null as string | null, date: istDay(new Date()), message: "" });
 // 1 Dec 2026: table and amount heading "CM", "Paid to" → "Member", "Paid on" → "Date"; every button reads RECORD (caps).
 const COMMISSION_COLUMNS = ["Plot", "Member", "CM", "Date", "Ref.No.", "Record"];
 const typeLabel = (t: string) => t.toLowerCase().split("_").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
@@ -79,6 +91,8 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
   const [sf, setSf] = React.useState("");
   // New plot price, per booking: its own total and its own S.F., apart from the receipts' S.F.
   const [setups, setSetups] = React.useState<Record<string, ReturnType<typeof emptySetup>>>({});
+  // Owner 2 Dec 2026: "%" on the CM heading — CM boxes take a % of the plot total; rupees are still what is saved.
+  const [cmPercent, setCmPercent] = React.useState(false);
   // Worksheet commission (owner, 30 Nov 2026): one rupee total per line, paid once.
   const [commission, setCommission] = React.useState<WorksheetCommission[]>([]);
   const [payouts, setPayouts] = React.useState<Record<string, Payout>>({});
@@ -102,7 +116,9 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
   const projectDrafts = drafts.filter((draft) => draft.projectId === projectId);
   const formula = useFormula ? sf.trim() : null;
   const prepared = prepareReceipts(projectDrafts, views, formula);
-  const dueCommission = commission.filter((c) => c.payment === "NOT_PAID" && c.eligibility === "READY");
+  // Owner 2 Dec 2026: lines not yet Ready that MD may pay early (Payment Pending, Recovery Review) show too.
+  // Every unpaid line (owner, 2 Dec 2026): any plot's CM can be edited or removed later; only Ready / early-payable ones pay.
+  const dueCommission = commission.filter((c) => c.payment === "NOT_PAID");
   const newPlots = projectBookings.filter((b) => {
     const v = views[b.id];
     return v && !v.tokens && v.status === "BOOKED" && v.activeProcess === "NONE";
@@ -188,22 +204,17 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
   function editPayout(c: WorksheetCommission, patch: Partial<Payout>) {
     setPayouts((all) => ({ ...all, [c.recordId]: { ...(all[c.recordId] ?? payoutOf(c)), message: "", ...patch } }));
   }
-  async function saveCommission(c: WorksheetCommission) {
-    if (writing.current) return;
-    writing.current = true;
-    setBusy(true);
-    try {
-      const result = await saveCommissionPayoutAction(c.recordId, payoutOf(c).amount);
-      if (result.ok) setNotice(result.message);
-      else editPayout(c, { message: result.error });
-      await loadCommission(projectId);
-    } catch { editPayout(c, { message: "Could not confirm the save. Reload the worksheet to check." }); }
-    finally { setBusy(false); writing.current = false; }
-  }
-  async function payCommission(c: WorksheetCommission) {
+  /** The one CM button (cmRowStep): CM 0 removes, a Ref.No. pays, otherwise a changed CM is only saved. */
+  const stepOf = (c: WorksheetCommission, payout: Payout) => cmRowStep({ amount: payout.amount, saved: c.amount, reference: payout.reference,
+    paidOn: payout.paidOn, today: istDay(new Date()), payable: c.eligibility === "READY" || earlyPayable(c) });
+  async function recordCommission(c: WorksheetCommission) {
     if (writing.current) return;
     const payout = payoutOf(c);
-    const input = { recordId: c.recordId, amount: payout.amount, paidOn: payout.paidOn, reference: payout.reference.trim(), early: false, reason: "" };
+    const step = stepOf(c, payout);
+    if (!step) return;
+    // Owner 2 Dec 2026: no reason box; Paid Early still stores a remark, so the worksheet sends a fixed one.
+    const early = c.eligibility !== "READY";
+    const input = { recordId: c.recordId, amount: payout.amount, paidOn: payout.paidOn, reference: payout.reference.trim(), early, reason: early ? "Paid early by MD" : "" };
     const payload = JSON.stringify(input);
     let attempt = payKeys.current.get(c.recordId);
     if (!attempt || attempt.payload !== payload) {
@@ -213,7 +224,11 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
     writing.current = true;
     setBusy(true);
     try {
-      const result = await payCommissionAction(input, attempt.key);
+      // Owner 2 Dec 2026: one button per CM row — a new or changed amount is saved first, then paid when paying.
+      let result = step === "REMOVE" ? await removeCommissionAction(c.recordId) : null;
+      if (step !== "REMOVE" && payout.amount !== (c.amount ? formatRupeeTyping(c.amount) : "")) result = await saveCommissionPayoutAction(c.recordId, payout.amount);
+      if (step === "PAY" && (!result || result.ok)) result = await payCommissionAction(input, attempt.key);
+      if (!result) return;
       if (result.ok) {
         payKeys.current.delete(c.recordId);
         setPayouts((all) => { const next = { ...all }; delete next[c.recordId]; return next; });
@@ -293,7 +308,13 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
   const commissionLineOf = (bookingId: string) => commission.find((c) => c.bookingId === bookingId && c.payment === "NOT_PAID");
   function setupOf(bookingId: string) {
     const line = commissionLineOf(bookingId);
-    return setups[bookingId] ?? { ...emptySetup(), cm: line?.amount ? formatRupeeTyping(line.amount) : "" };
+    return setups[bookingId] ?? emptySetup();
+  }
+  /** Turning "%" on or off turns each typed CM into the other unit, through its plot total. */
+  function switchCmPercent(on: boolean) {
+    setCmPercent(on);
+    setSetups((all) => Object.fromEntries(Object.entries(all).map(([id, s]) =>
+      [id, { ...s, cm: s.cm && (on ? cmPercentOf(s.total, s.cm) : cmFromPercent(s.total, s.cm) ?? "") }]))); // null stays the default
   }
   function editSetup(bookingId: string, patch: Partial<ReturnType<typeof emptySetup>>) {
     const base = setupOf(bookingId);
@@ -377,10 +398,13 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
                     {draft.bookingId ? plot && <PlotLabel plot={plot} /> :
                       <PlotPicker bookings={projectBookings} busy={busy} choose={(id) => selectPlot(draft.id, id)} />}
                   </td>
+                  <td className={CELL}>{plot && <>
+                    <span className="block break-words"><strong>{plot.personId ?? "—"}</strong> {plot.person}</span>
+                    <span className="block text-xs text-muted-foreground">{plot.bookingNumber} · {plot.personType}</span>
+                  </>}</td>
                   <td data-sheet-cell className={CELL}>{!draft.saved &&
                     <Input aria-label="Amount" className={FIELD} inputMode="decimal" autoComplete="off" value={draft.amount}
                       disabled={locked} onChange={(e) => change(draft.id, { amount: formatRupeeTyping(e.target.value) })} />}</td>
-                  <td data-sheet-cell className={CELL}><output className="block break-all">{row.points || "—"}</output></td>
                   <td data-sheet-cell className={CELL}><Input aria-label="Receipt date" className={FIELD} type="date" disabled={locked} value={draft.date} max={istDay(new Date())} onChange={(e) => change(draft.id, { date: e.target.value })} /></td>
                   <td data-sheet-cell className={CELL}><Input aria-label="Payment Reference No." className={FIELD} maxLength={60} autoComplete="off" disabled={locked}
                     value={draft.reference} onChange={(e) => change(draft.id, { reference: e.target.value })} /></td>
@@ -400,16 +424,24 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
         {!!newPlots.length && <div className="max-w-full overflow-x-auto rounded-lg border bg-card">
           <table className={SHEET}>
             <caption className="border-b px-3 py-2 text-left text-sm font-medium uppercase">Total amt &amp; CM</caption>
-            <SheetColumns widths={SEVEN} />
+            <SheetColumns widths={FIVE} />
             <thead className="bg-secondary/60 text-xs uppercase">
-              <tr>{NEW_PLOT_COLUMNS.map((title, i) => <th key={i} scope="col" className="whitespace-nowrap border-b border-r px-3 py-2 font-medium last:border-r-0 last:text-center">{title}</th>)}</tr>
+              <tr>{NEW_PLOT_COLUMNS.map((title, i) => <th key={i} scope="col" className="whitespace-nowrap border-b border-r px-3 py-2 font-medium last:border-r-0 last:text-center">
+                {title === "CM" ? <label className="flex items-center gap-2">CM
+                  <input type="checkbox" className="accent-primary" aria-label="CM in %" checked={cmPercent} disabled={busy} onChange={(e) => switchCmPercent(e.target.checked)} />%
+                </label> : title}
+              </th>)}</tr>
             </thead>
             <tbody>{newPlots.map((plot) => {
               const setup = setupOf(plot.id);
               const line = commissionLineOf(plot.id);
               const points = pointsForAmount(setup.total, formula);
+              // Owner 2 Dec 2026: CM starts at the Project's default rate (e.g. 1%) of the total until the MD changes it.
+              const cm = setup.cm ?? (line ? shownCm({ total: setup.total, saved: line.amount, percent: line.percent, inPercent: cmPercent }) : "");
+              const cmRupees = cmPercent ? cmFromPercent(setup.total, cm) : cm;
               const problem = setup.message || (setup.total && !points ? (formula === "" ? "Enter the S.F. above." : "Check the plot total and S.F.") : "") ||
-                (!setup.date || setup.date > istDay(new Date()) ? "Choose today or an earlier price date." : "");
+                (!setup.date || setup.date > istDay(new Date()) ? "Choose today or an earlier price date." : "") ||
+                (line && cm && !cmRupees ? "Check the CM %." : "");
               return <React.Fragment key={plot.id}>
                 <tr className="border-b">
                   <td className={CELL}><PlotLabel plot={plot} /></td>
@@ -417,16 +449,16 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
                     <Input aria-label={`Plot total for plot ${plot.plot}`} className={FIELD} inputMode="decimal" autoComplete="off"
                       disabled={busy} value={setup.total} onChange={(e) => editSetup(plot.id, { total: formatRupeeTyping(e.target.value) })} />
                   </td>
-                  <td className={CELL}><output className="block break-all">{points ?? "—"}</output></td>
-                  <td className={CELL}>{line ?
-                    <Input aria-label={`CM (commission) for plot ${plot.plot}`} className={FIELD} inputMode="decimal" autoComplete="off" placeholder="Not set"
-                      disabled={busy} value={setup.cm} onChange={(e) => editSetup(plot.id, { cm: formatRupeeTyping(e.target.value) })} />
-                  : "—"}</td>
-                  <td className={CELL}><output className="block break-all">{(line && pointsForAmount(setup.cm, formula)) || "—"}</output></td>
+                  <td className={CELL}>{line ? <div className="relative">
+                    <Input aria-label={`CM (commission)${cmPercent ? " in %" : ""} for plot ${plot.plot}`} className={cmPercent ? `${FIELD} pr-7` : FIELD} inputMode="decimal"
+                      autoComplete="off" placeholder="Not set" disabled={busy} value={cm}
+                      onChange={(e) => editSetup(plot.id, { cm: cmPercent ? formatPercentTyping(e.target.value) : formatRupeeTyping(e.target.value) })} />
+                    {cmPercent && <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted-foreground">%</span>}
+                  </div> : "—"}</td>
                   <td className={CELL}><Input aria-label={`Price date for plot ${plot.plot}`} className={FIELD} type="date" disabled={busy}
                     value={setup.date} max={istDay(new Date())} onChange={(e) => editSetup(plot.id, { date: e.target.value })} /></td>
                   <td className={`${CELL} text-center`}><Button className={RECORD} size="sm" aria-label={`Record plot ${plot.plot} price`} disabled={busy || !points || !!problem}
-                    onClick={() => points && saveSetup(views[plot.id], points, setup.date, setup.cm)}>Record</Button></td>
+                    onClick={() => points && saveSetup(views[plot.id], points, setup.date, cmRupees ?? "")}>Record</Button></td>
                 </tr>
                 {/* Owner 1 Dec 2026: no typing warnings here; only a failed Save says why. */}
                 {setup.message && <tr><td colSpan={NEW_PLOT_COLUMNS.length} className="border-b px-3 py-1.5 text-xs text-destructive" role="status">
@@ -446,28 +478,30 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
               <tr>{COMMISSION_COLUMNS.map((title) => <th key={title} scope="col" className="whitespace-nowrap border-b border-r px-3 py-2 font-medium last:border-r-0 last:text-center">{title}</th>)}</tr>
             </thead>
             <tbody>{!dueCommission.length && <tr><td colSpan={COMMISSION_COLUMNS.length} className="px-3 py-4 text-sm text-muted-foreground">
-              No commission is ready to pay in this project.
+              No unpaid commission in this project.
             </td></tr>}{dueCommission.map((c) => {
               const payout = payoutOf(c);
-              const ready = !!c.amount && !!payout.paidOn && payout.paidOn <= istDay(new Date()) && !!payout.reference.trim();
+              const early = c.eligibility !== "READY";
+              const step = stepOf(c, payout);
+              const label = step === "REMOVE" ? "Remove" : step === "PAY" && early ? "Pay early" : "Record";
               return <React.Fragment key={c.recordId}>
                 <tr className="border-b">
                   {/* Which plot and who: number and type over the project; ID and name over the commission kind. */}
                   <td className={CELL}><PlotLabel plot={{ plot: c.plot, plotType: typeLabel(c.plotType), project: c.project }} /></td>
                   <td className={CELL}>
                     <span className="block break-words"><strong>{c.beneficiaryRef ?? "—"}</strong> {c.beneficiary}</span>
-                    <span className="block text-xs text-muted-foreground">{c.type === "DIRECT" ? "Direct" : "Loyalty"}</span>
+                    <span className="block text-xs text-muted-foreground">{c.type === "DIRECT" ? "Direct" : "Loyalty"}{early &&
+                      ` · ${c.eligibility === "MILESTONE_PENDING" ? `waits for ${c.milestonePercent}% paid` : earlyPayable(c) ? "Recovery review" : "On hold"}`}</span>
                   </td>
-                  <td className={CELL}><div className="flex items-center gap-1">
-                    <Input aria-label={`Commission for plot ${c.plot}, ${c.beneficiary}`} className={`${FIELD} min-w-0 flex-1`} inputMode="decimal" autoComplete="off"
-                      placeholder="Not set" disabled={busy} value={payout.amount} onChange={(e) => editPayout(c, { amount: formatRupeeTyping(e.target.value) })} />
-                    <Button className="shrink-0 uppercase" size="sm" variant="outline" disabled={busy || !payout.amount} aria-label={`Record CM for plot ${c.plot}, ${c.beneficiary}`} onClick={() => saveCommission(c)}>Record</Button>
-                  </div></td>
+                  <td className={CELL}><Input aria-label={`Commission for plot ${c.plot}, ${c.beneficiary}`} className={FIELD} inputMode="decimal" autoComplete="off"
+                    placeholder="Not set" disabled={busy} value={payout.amount} onChange={(e) => editPayout(c, { amount: formatRupeeTyping(e.target.value) })} /></td>
                   <td className={CELL}><Input aria-label={`Commission paid on, plot ${c.plot}`} className={FIELD} type="date"
                     disabled={busy} value={payout.paidOn} max={istDay(new Date())} onChange={(e) => editPayout(c, { paidOn: e.target.value })} /></td>
                   <td className={CELL}><Input aria-label={`Commission reference, plot ${c.plot}`} className={FIELD} maxLength={60} autoComplete="off"
                     disabled={busy} value={payout.reference} onChange={(e) => editPayout(c, { reference: e.target.value })} /></td>
-                  <td className={`${CELL} text-center`}><Button className={RECORD} size="sm" disabled={busy || !ready} aria-label={`Record CM payment for plot ${c.plot}, ${c.beneficiary}`} onClick={() => payCommission(c)}>Record</Button></td>
+                  <td className={`${CELL} text-center`}><Button className={label === "Pay early" ? `${RECORD} px-2` : RECORD} size="sm" disabled={busy || !step}
+                    variant={step === "REMOVE" ? "destructive" : undefined}
+                    aria-label={`${label} CM for plot ${c.plot}, ${c.beneficiary}`} onClick={() => recordCommission(c)}>{label}</Button></td>
                 </tr>
                 {payout.message && <tr><td colSpan={COMMISSION_COLUMNS.length} className="border-b px-3 py-1.5 text-xs text-destructive" role="status">
                   Plot {c.plot} · {payout.message}
@@ -496,13 +530,13 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
         {/* Owner 1 Dec 2026: every part names its plot, and Booking details says whose booking it is. */}
         {view && summary && chosen && <div key={view.id} className="space-y-4">
           <Panel title={`Booking details · Plot ${chosen.plot}`}
-            columns={["Plot", "Booking No.", "Customer", "Paid", "Balance", "Price date"]}>
+            columns={["Plot", "Booking No.", "Customer / Member", "Paid", "Balance", "Price date"]}>
             <tr className="border-b">
               <td className={TEXT_CELL}><PlotLabel plot={chosen} /></td>
               <td className={TEXT_CELL}>{chosen.bookingNumber || "—"}</td>
               <td className={TEXT_CELL}>
-                <span className="block break-words">{chosen.customer}</span>
-                {chosen.customerId && <span className="block text-xs text-muted-foreground">{chosen.customerId}</span>}
+                <span className="block break-words"><strong>{chosen.personId ?? "—"}</strong> {chosen.person}</span>
+                <span className="block text-xs text-muted-foreground">{chosen.personType}</span>
               </td>
               <td className={TEXT_CELL}><strong className="break-all">{paymentValue(view.tokens, summary.received)}</strong></td>
               <td className={TEXT_CELL}><strong className="break-all">{paymentValue(view.tokens, summary.outstanding)}</strong></td>
@@ -530,7 +564,8 @@ function PlotLabel({ plot }: { plot: Pick<BookingOption, "plot" | "plotType" | "
 // Received, Total amt & CM (new plot price) and CM (commission) share one grid, so their columns line up.
 const SHEET = "w-full min-w-[60rem] table-fixed border-collapse text-left text-sm tabular-nums";
 const SIX = ["w-[16%]", "w-[19%]", "w-[19%]", "w-[14%]", "w-[20%]", "w-[12%]"];
-const SEVEN = ["w-[16%]", "w-[17%]", "w-[12%]", "w-[17%]", "w-[12%]", "w-[14%]", "w-[12%]"];
+// Total amt & CM: Plot, Amt, CM line up with the first three columns; Date takes the Date + Ref.No. width.
+const FIVE = ["w-[16%]", "w-[19%]", "w-[19%]", "w-[34%]", "w-[12%]"];
 function SheetColumns({ widths = SIX }: { widths?: string[] }) {
   return <colgroup>{widths.map((w, i) => <col key={i} className={w} />)}</colgroup>;
 }
@@ -538,7 +573,7 @@ function SheetColumns({ widths = SIX }: { widths?: string[] }) {
 function PlotPicker({ bookings, busy, choose }: { bookings: BookingOption[]; busy: boolean; choose: (id: string) => void }) {
   const [query, setQuery] = React.useState("");
   const picker = React.useRef<HTMLDetailsElement>(null);
-  const matches = bookings.filter((b) => `${b.plot} ${b.plotType} ${b.project} ${b.customer} ${b.customerId ?? ""}`.toLowerCase().includes(query.trim().toLowerCase()));
+  const matches = bookings.filter((b) => `${b.plot} ${b.plotType} ${b.project} ${b.person} ${b.personId ?? ""}`.toLowerCase().includes(query.trim().toLowerCase()));
   const counts = new Map<string, number>();
   for (const plot of bookings) counts.set(plot.plot, (counts.get(plot.plot) ?? 0) + 1);
   return <details ref={picker} className="group">
@@ -552,7 +587,7 @@ function PlotPicker({ bookings, busy, choose }: { bookings: BookingOption[]; bus
         if (picker.current) { picker.current.open = false; picker.current.querySelector("summary")?.focus(); }
         setQuery(""); choose(b.id);
       }}><PlotLabel plot={b} />{(counts.get(b.plot) ?? 0) > 1 &&
-        <span className="block text-xs text-muted-foreground">{b.customer} · {b.status}</span>}</button>
+        <span className="block text-xs text-muted-foreground">{b.person} · {b.status}</span>}</button>
     </li>)}{!matches.length && <li>No matching plots.</li>}</ul>
   </details>;
 }

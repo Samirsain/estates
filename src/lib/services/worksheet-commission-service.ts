@@ -8,7 +8,8 @@ import { db } from "@/lib/db";
 import { MONETARY_TEXT_REFUSAL, monetaryText, parseRupees, saleCommissionPrivate } from "@/lib/domain/payment-percent";
 import { decryptSensitive, encryptSensitive } from "@/lib/security/identity";
 import { blocked, type Tx } from "./command";
-import { markCommissionPaid } from "./commission-service";
+import { BEFORE_RECOVERY_PURPOSE, COMMISSION_PAYMENT_PURPOSE, markCommissionPaid, PAID_EARLY_PURPOSE } from "./commission-service";
+import { closeTasksFor } from "./task-service";
 
 export type WorksheetCommission = {
   recordId: string;
@@ -22,6 +23,8 @@ export type WorksheetCommission = {
   /** Member ID for Direct, Customer ID for Loyalty (the other one when that is missing). */
   beneficiaryRef: string | null;
   beneficiaryRole: BeneficiaryRole;
+  /** The booking's frozen rate from the Project's commission settings ("1" = 1%); the worksheet's default CM (owner, 2 Dec 2026). */
+  percent: string;
   milestonePercent: string;
   eligibility: EligibilityState;
   holdReason: CommissionHoldReason | null;
@@ -56,6 +59,7 @@ export async function listProjectCommission(projectId: string): Promise<Workshee
       bookingId: true,
       type: true,
       beneficiaryRole: true,
+      percent: true,
       milestonePercent: true,
       eligibility: true,
       holdReason: true,
@@ -85,6 +89,7 @@ export async function listProjectCommission(projectId: string): Promise<Workshee
         ? r.beneficiaryPerson.memberProfile?.memberId ?? r.beneficiaryPerson.customerProfile?.customerId ?? null
         : r.beneficiaryPerson.customerProfile?.customerId ?? r.beneficiaryPerson.memberProfile?.memberId ?? null,
       beneficiaryRole: r.beneficiaryRole,
+      percent: r.percent.toString(),
       milestonePercent: r.milestonePercent.toFixed(0),
       eligibility: r.eligibility,
       holdReason: r.holdReason,
@@ -118,6 +123,33 @@ export async function saveCommissionPayout(args: { actorRef: string; actorRole: 
       data: { actorRef: args.actorRef, actorRole: args.actorRole, entity: "CommissionRecord", entityId: record.id, action: "COMMISSION_PAYOUT_SET" },
     });
     return { amount };
+  });
+}
+
+export const COMMISSION_REMOVED = "Commission removed by MD.";
+
+/**
+ * Owner 2 Dec 2026 — after a Project's default commission, MD may remove one plot's sale
+ * commission (unpaid only). The record closes as Cancelled: reassessment never reopens a
+ * Cancelled record, and regeneration keeps an unchanged one, so it stays removed.
+ */
+export async function removeWorksheetCommission(args: { actorRef: string; actorRole: string; recordId: string }) {
+  mdOnly(args.actorRole);
+  await db.$transaction(async (tx) => {
+    // The same row lock markCommissionPaid takes, so a removal never races a payment.
+    await tx.$queryRaw`SELECT id FROM "CommissionRecord" WHERE id = ${args.recordId} FOR UPDATE`;
+    const { record } = await saleRecord(tx, args.recordId);
+    if (record.payment !== "NOT_PAID") blocked("Only an unpaid commission can be removed.");
+    await tx.commissionRecord.update({ where: { id: record.id }, data: { payment: "CANCELLED", closedReason: COMMISSION_REMOVED } });
+    await tx.commissionEvent.create({
+      data: { recordId: record.id, actorRef: args.actorRef, action: "COMMISSION_REMOVED", fromState: "NOT_PAID", toState: "CANCELLED", reason: COMMISSION_REMOVED },
+    });
+    await tx.auditEvent.create({
+      data: { actorRef: args.actorRef, actorRole: args.actorRole, entity: "CommissionRecord", entityId: record.id, action: "COMMISSION_REMOVED" },
+    });
+    for (const purpose of [COMMISSION_PAYMENT_PURPOSE, PAID_EARLY_PURPOSE, BEFORE_RECOVERY_PURPOSE]) {
+      await closeTasksFor(tx, "Commission", record.id, args.actorRef, COMMISSION_REMOVED, purpose);
+    }
   });
 }
 
