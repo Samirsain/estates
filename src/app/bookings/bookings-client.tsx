@@ -768,16 +768,8 @@ export default function BookingsClient({
                 </p>
               </div>
 
+              {/* No "Received" here (owner, 2 Dec 2026): Payment & Instalments below shows it with its bar. */}
               <dl className="flex flex-wrap gap-x-10 gap-y-3">
-                <Stat
-                  label="Received"
-                  value={focusRow.paymentShown.paid}
-                  hint={
-                    Number(remainingPercent(focusRow.paymentReceivedPercent)) > 0
-                      ? `${focusRow.paymentShown.left} remaining`
-                      : "Paid in full"
-                  }
-                />
                 <Stat
                   label="Sold By"
                   value={
