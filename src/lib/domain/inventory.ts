@@ -43,6 +43,12 @@ export function sideTexts(p: { sideNorthFt: Saved; sideEastFt: Saved; sideSouthF
   return { northFt: text(p.sideNorthFt), eastFt: text(p.sideEastFt), southFt: text(p.sideSouthFt), westFt: text(p.sideWestFt), otherFt: text(p.sideOtherFt) };
 }
 
+/** The sides to draw (three or more of N/E/S/W) and Other, or null for a Plot drawn by Width × Length. */
+export function drawnSides(texts: ReturnType<typeof sideTexts>) {
+  const lengths = { NORTH: texts.northFt, EAST: texts.eastFt, SOUTH: texts.southFt, WEST: texts.westFt };
+  return Object.values(lengths).filter(Boolean).length >= 3 ? { lengths, other: texts.otherFt || undefined } : null;
+}
+
 export function hasSides(sides: PlotSideLengths | undefined): boolean {
   return !!sides && Object.values(sides).some((value) => given(value));
 }

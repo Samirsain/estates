@@ -17,6 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { BOUNDARY_KIND_LABEL, PlotShape, SIDES, plotSides } from "@/components/plot-shape";
+import { IrregularPlotShape } from "@/components/irregular-plot-shape";
 import { Row } from "@/components/fact-row";
 import { Section, Stat } from "@/components/record-section";
 import { PersonLink } from "@/components/person-link";
@@ -30,6 +31,7 @@ import {
   locationChargeLabel,
   shortSides,
   sideTexts,
+  drawnSides,
 } from "@/lib/domain/inventory";
 import { DEAL_CANCELLED_MESSAGE } from "@/lib/domain/acquisition";
 import { getPlot, plotDeleteBlocker } from "@/lib/services/inventory-service";
@@ -37,7 +39,7 @@ import { listPendingHoldRequests } from "@/lib/services/hold-service";
 import { plcRules } from "@/lib/services/plc-service";
 import { requireStaff } from "@/lib/security/current-actor";
 import { can } from "@/lib/security/permissions";
-import { formatIst, formatIstDateTime, formatPlotSize, formatQuantity } from "@/lib/tasks";
+import { formatDimension, formatIst, formatIstDateTime, formatPlotSize, formatQuantity } from "@/lib/tasks";
 import { newestFirst, type HistoryItem } from "@/lib/profile-history";
 import { TYPE_LABEL } from "@/app/acquisitions/types";
 import HistoryButton from "@/app/members/[id]/history-button";
@@ -163,6 +165,16 @@ function correctionDetail(before: Record<string, unknown>, after: Record<string,
     const to = sideText(sidesOf(after.boundaries).find((b) => b.side === side));
     if (from !== to) changes.push(`${humanise(side)}: ${from} → ${to}`);
   }
+  // Irregular side lengths, North → Other (owner, 2 Dec 2026); older corrections carry none.
+  if ("sides" in before || "sides" in after) {
+    const lengthsOf = (value: unknown) => (Array.isArray(value) ? (value as (string | null)[]) : []);
+    const show = (value: string | null | undefined) => (value ? formatQuantity(value) : "blank");
+    ["North", "East", "South", "West", "Other"].forEach((name, i) => {
+      const from = show(lengthsOf(before.sides)[i]);
+      const to = show(lengthsOf(after.sides)[i]);
+      if (from !== to) changes.push(`${name} side: ${from} → ${to}`);
+    });
+  }
   return changes.join(" · ");
 }
 
@@ -257,6 +269,8 @@ export default async function PlotDetailPage({ params }: { params: Promise<{ plo
     can(actor.role, "PLOT_DELETE", actor.extraPermissions) ? plotDeleteBlocker(db, plotId) : null,
   ]);
   if (!plot) notFound();
+  // An Irregular Plot measured by its sides is drawn from them (owner, 2 Dec 2026).
+  const drawn = drawnSides(sideTexts(plot));
 
   const canReviewRequests = can(actor.role, "HOLD_REQUEST_REVIEW", actor.extraPermissions);
 
@@ -782,6 +796,16 @@ export default async function PlotDetailPage({ params }: { params: Promise<{ plo
                 className="text-center"
                 value={
                   <span className="grid grid-cols-[auto_auto] gap-x-4">
+                    {/* Irregular sides as measured, then the averaged size (owner, 2 Dec 2026). */}
+                    {drawn && (
+                      <span className="col-span-2">
+                        {(["NORTH", "EAST", "SOUTH", "WEST"] as const)
+                          .filter((side) => drawn.lengths[side])
+                          .map((side) => `${side.charAt(0)} ${formatDimension(drawn.lengths[side])}`)
+                          .concat(drawn.other ? [`Other ${formatDimension(drawn.other)}`] : [])
+                          .join(" · ")}
+                      </span>
+                    )}
                     {plot.widthFt && plot.lengthFt && (
                       <span>{formatPlotSize(plot.widthFt.toString(), plot.lengthFt.toString())}</span>
                     )}
@@ -828,7 +852,9 @@ export default async function PlotDetailPage({ params }: { params: Promise<{ plo
           {/* No heading: the drawing says what it is (owner, 28 Oct 2026). It sits
               in the middle of whatever height the other half gives the row. */}
           <Card className="flex flex-col justify-center p-4 md:p-5">
-            {plot.widthFt && plot.lengthFt ? (
+            {drawn ? (
+              <IrregularPlotShape plotNumber={plot.plotNumber} lengths={drawn.lengths} other={drawn.other} sides={plotSides(plot.boundaries)} />
+            ) : plot.widthFt && plot.lengthFt ? (
               <PlotShape
                 plotNumber={plot.plotNumber}
                 widthFt={plot.widthFt.toString()}

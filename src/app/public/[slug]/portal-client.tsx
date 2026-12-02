@@ -18,6 +18,8 @@ import React from "react";
 import { ExternalLink, MapPinned, Search, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { PlotShape, type PlotSides } from "@/components/plot-shape";
+import { IrregularPlotShape } from "@/components/irregular-plot-shape";
+import type { SketchSide } from "@/lib/domain/plot-sketch";
 import { PUBLIC_STATUS_LABEL, type PublicPlotStatus } from "@/lib/domain/public-portal";
 import type { SiteLayout } from "@/lib/project-layouts";
 import type { ProjectLayoutDocument } from "@/lib/project-documents";
@@ -33,8 +35,12 @@ export type PublicPlot = {
   size: string | null;
   area: string[];
   facing: string[];
-  /** Sides and what each abuts, for the drawing; null for an irregular Plot. */
-  shape: { widthFt: string; lengthFt: string; sides: PlotSides } | null;
+  /** Sides and what each abuts, for the drawing: Width × Length, or an Irregular Plot's own
+   *  side lengths (owner, 2 Dec 2026); null for an irregular Plot with neither. */
+  shape:
+    | { widthFt: string; lengthFt: string; sides: PlotSides }
+    | { lengths: Partial<Record<SketchSide, string>>; other?: string; sides: PlotSides }
+    | null;
 };
 
 const TYPE_ORDER = ["Residential", "Commercial", "Informal Sector"];
@@ -380,7 +386,9 @@ function PlotSheet({
               </div>
             )}
           </dl>
-          {plot.shape && (
+          {plot.shape && ("lengths" in plot.shape ? (
+            <IrregularPlotShape plotNumber={plot.number} lengths={plot.shape.lengths} other={plot.shape.other} sides={plot.shape.sides} />
+          ) : (
             <PlotShape
               narrow
               plotNumber={plot.number}
@@ -388,7 +396,7 @@ function PlotSheet({
               lengthFt={plot.shape.lengthFt}
               sides={plot.shape.sides}
             />
-          )}
+          ))}
         </div>
 
         {onShowOnPlan && (

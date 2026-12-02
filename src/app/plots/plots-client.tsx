@@ -106,6 +106,8 @@ export type PlotRowView = {
   lengthFt: string;
   exactAreaSqFt: string;
   exactAreaReason: string;
+  /** Irregular sides as saved (owner, 2 Dec 2026). */
+  sides: SideTexts;
   boundaries: BoundaryRow[];
   /** PLC spec §15.2 — effective total and the deduplicated breakdown behind it. */
   plc: {
@@ -1281,11 +1283,17 @@ export default function PlotsClient({
                         // to fit the longest row. Pinning the cross to the
                         // middle lines every row up on it and leaves the column
                         // one width.
-                        <span className="grid grid-cols-[1fr_auto_1fr] items-baseline gap-1.5 whitespace-nowrap font-semibold text-foreground">
-                          <span className="text-right">{formatDimension(plot.widthFt)}</span>
-                          <span className="text-muted-foreground">×</span>
-                          <span className="text-left">{formatDimension(plot.lengthFt)}</span>
-                        </span>
+                        <>
+                          <span className="grid grid-cols-[1fr_auto_1fr] items-baseline gap-1.5 whitespace-nowrap font-semibold text-foreground">
+                            <span className="text-right">{formatDimension(plot.widthFt)}</span>
+                            <span className="text-muted-foreground">×</span>
+                            <span className="text-left">{formatDimension(plot.lengthFt)}</span>
+                          </span>
+                          {/* An Irregular Plot's W × L is its sides' average (owner, 2 Dec 2026). */}
+                          {(plot.exactAreaSqFt || anySide(plot.sides)) && (
+                            <span className="block text-[11px] font-medium text-muted-foreground">Irregular</span>
+                          )}
+                        </>
                       ) : (
                         <span className="text-[11px] font-medium text-foreground">Irregular</span>
                       )}
