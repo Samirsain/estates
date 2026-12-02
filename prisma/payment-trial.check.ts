@@ -19,8 +19,14 @@ import {
   rejectPaymentVerification,
   requestPaymentVerification,
 } from "@/lib/services/payment-verification-service";
-import { markCommissionPaid, requestCommissionPaidEarly } from "@/lib/services/commission-service";
-import { listProjectCommission, payWorksheetCommission, saveCommissionPayout } from "@/lib/services/worksheet-commission-service";
+import { markCommissionPaid, reassessCommission, requestCommissionPaidEarly } from "@/lib/services/commission-service";
+import {
+  COMMISSION_REMOVED,
+  listProjectCommission,
+  payWorksheetCommission,
+  removeWorksheetCommission,
+  saveCommissionPayout,
+} from "@/lib/services/worksheet-commission-service";
 import { runReport } from "@/lib/services/report-service";
 
 assertCheckDatabase();
@@ -439,6 +445,18 @@ async function main() {
   await db.commissionRecord.update({ where: { id: slotFirst.id }, data: { isCurrent: false } });
   const successor = await db.commissionRecord.create({ data: { ...copy, isCurrent: true, externalReferenceId: null, supersededById: null } });
   assert.equal((await listProjectCommission(project.id)).find((r) => r.recordId === successor.id)!.amount, "30000.00");
+  // owner 2 Dec 2026: the line carries the Project's rate (the CM default), and one plot's commission can be removed
+  assert.equal((await listProjectCommission(project.id)).find((r) => r.recordId === successor.id)!.percent, successor.percent.toString());
+  await assert.rejects(removeWorksheetCommission({ actorRef: CRM, actorRole: "CRM", recordId: successor.id }), /Only MD/);
+  await assert.rejects(removeWorksheetCommission({ ...md, recordId: direct.id }), /unpaid/, "a paid commission is never removed");
+  await removeWorksheetCommission({ ...md, recordId: successor.id });
+  const removed = await db.commissionRecord.findUniqueOrThrow({ where: { id: successor.id } });
+  assert.equal(removed.payment, "CANCELLED");
+  assert.equal(removed.closedReason, COMMISSION_REMOVED);
+  assert.equal(await db.task.count({ where: { recordId: successor.id, purpose: "COMMISSION_PAYMENT", status: "PENDING" } }), 0, "its pay task closes");
+  await db.$transaction((tx) => reassessCommission(tx, ws, MD));
+  assert.equal((await db.commissionRecord.findUniqueOrThrow({ where: { id: successor.id } })).payment, "CANCELLED", "a reassessment keeps it removed");
+  await assert.rejects(removeWorksheetCommission({ ...md, recordId: successor.id }), /unpaid/, "removed once");
   // review: the COMMISSION report carries no sale-commission rate, not even inside the frozen rule
   const saleReportRows = (await runReport("COMMISSION", { projectId: project.id })).filter((r) => r.type === "DIRECT" || r.type === "LOYALTY");
   assert.ok(saleReportRows.length > 0);

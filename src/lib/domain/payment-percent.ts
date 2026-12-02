@@ -99,6 +99,60 @@ export function formatRupeeTyping(raw: string): string {
   return `${grouped || "0"}.${paise}`;
 }
 
+/* Worksheet "%" on CM (owner, 2 Dec 2026): CM may be typed as a % of the plot total; rupees are what is saved. */
+
+/** A percent as typed: digits, one ".", at most three whole and four decimal digits. */
+export function formatPercentTyping(raw: string): string {
+  const cleaned = raw.replace(/[^\d.]/g, "");
+  const dot = cleaned.indexOf(".");
+  const whole = (dot === -1 ? cleaned : cleaned.slice(0, dot)).replace(/^0+(?=\d)/, "").slice(0, 3);
+  if (dot === -1) return whole;
+  return `${whole || "0"}.${cleaned.slice(dot + 1).replace(/\./g, "").slice(0, 4)}`;
+}
+
+/** CM as a % of the plot total → rupees as the CM box types them ("25,000.00"), to the nearest paisa; null when unreadable or not 0–100%. */
+export function cmFromPercent(total: string, percent: string): string | null {
+  const t = parseRupees(total);
+  const p = percent.trim();
+  if ("error" in t || !/^\d{1,3}(\.\d{1,4})?$/.test(p)) return null;
+  const units = toUnits(p);
+  if (units <= 0n || units > TOTAL_UNITS) return null;
+  const paise = rupeesOf(t.paise, units);
+  return paise > 0n ? formatRupeeTyping(`${paise / 100n}.${(paise % 100n).toString().padStart(2, "0")}`) : null;
+}
+
+/** CM rupees → its % of the plot total, four places (half up); "" when either cannot be read. */
+export function cmPercentOf(total: string, cm: string): string {
+  const t = parseRupees(total);
+  const c = parseRupees(cm);
+  if ("error" in t || "error" in c) return "";
+  const q = (c.paise * 2_000_000n + t.paise) / (t.paise * 2n); // in 0.0001%
+  const tail = (q % 10000n).toString().padStart(4, "0").replace(/0+$/, "");
+  return `${q / 10000n}${tail ? `.${tail}` : ""}`;
+}
+
+/**
+ * What a CM box shows before the MD types in it (owner, 2 Dec 2026): the saved CM, else the
+ * booking's frozen rate (the Project's default, e.g. 1%) of the plot total — in % or rupees.
+ */
+export function shownCm(args: { total: string; saved: string | null; percent: string; inPercent: boolean }): string {
+  const rupees = args.saved ? formatRupeeTyping(args.saved) : cmFromPercent(args.total, args.percent) ?? "";
+  if (!args.inPercent) return rupees;
+  return args.saved ? cmPercentOf(args.total, rupees) : args.percent;
+}
+
+/**
+ * What the one button on a worksheet CM row does (owner, 2 Dec 2026): CM 0 removes the plot's
+ * commission; with a Ref.No. a payable line is paid; otherwise a new or changed CM is only saved,
+ * so any plot's commission can be edited before it is paid. Null = nothing to do yet.
+ */
+export function cmRowStep(r: { amount: string; saved: string | null; reference: string; paidOn: string; today: string; payable: boolean }): "REMOVE" | "PAY" | "SAVE" | null {
+  if (!r.amount.trim()) return null;
+  if (Number(r.amount.replace(/,/g, "")) === 0) return "REMOVE";
+  if (r.payable && r.reference.trim()) return r.paidOn && r.paidOn <= r.today ? "PAY" : null;
+  return r.amount !== (r.saved ? formatRupeeTyping(r.saved) : "") ? "SAVE" : null;
+}
+
 /** One-time conversion in the browser. Amount is in paise, factor in plain
  * decimal units. Round the resulting quantity to the nearest 0.0001 token. */
 export function plotTokens(paise: bigint, factorText: string): string | null {

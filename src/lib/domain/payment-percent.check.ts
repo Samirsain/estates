@@ -4,6 +4,11 @@ import assert from "node:assert/strict";
 import { worksheetPoints } from "./worksheet-formula.ts";
 import {
   allocateUnits,
+  cmFromPercent,
+  cmPercentOf,
+  formatPercentTyping,
+  cmRowStep,
+  shownCm,
   saleCommissionPrivate,
   convertPayment,
   duePct,
@@ -252,6 +257,46 @@ assert.ok(!readApproval(null).ok && !readApproval([1]).ok);
   assert.equal(cum, oddDeal);
   assert.equal(current, TOTAL_UNITS, "the last payment lands on exactly 100%");
   assert.ok(naive < TOTAL_UNITS, "flooring each payment alone would have drifted below 100%");
+}
+
+// --- worksheet CM typed as a % of the plot total (owner, 2 Dec 2026)
+assert.equal(formatPercentTyping("ab2.55555%"), "2.5555");
+assert.equal(formatPercentTyping("1234"), "123");
+assert.equal(formatPercentTyping("007.5"), "7.5");
+assert.equal(formatPercentTyping(".5"), "0.5");
+assert.equal(cmFromPercent("10,00,000", "2.5"), "25,000.00");
+assert.equal(cmFromPercent("333", "33.3333"), "111.00", "nearest paisa");
+assert.equal(cmFromPercent("10,00,000", "100"), "10,00,000.00");
+assert.equal(cmFromPercent("10,00,000", "0"), null);
+assert.equal(cmFromPercent("10,00,000", "100.01"), null, "never more than the plot total");
+assert.equal(cmFromPercent("", "2"), null, "no total, no rupees");
+assert.equal(cmPercentOf("10,00,000", "25,000"), "2.5");
+assert.equal(cmPercentOf("3,000", "1,000"), "33.3333", "four places, half up");
+assert.equal(cmPercentOf("", "5,000"), "");
+assert.equal(cmFromPercent("10,00,000", cmPercentOf("10,00,000", "25,000")), "25,000.00", "round trip");
+// The CM box before typing: the Project's default rate (1%) of the total, or the saved CM.
+assert.equal(shownCm({ total: "1,00,000", saved: null, percent: "1", inPercent: false }), "1,000.00");
+assert.equal(shownCm({ total: "1,00,000", saved: null, percent: "1", inPercent: true }), "1");
+assert.equal(shownCm({ total: "", saved: null, percent: "1", inPercent: false }), "", "no total yet, no rupees");
+assert.equal(shownCm({ total: "", saved: null, percent: "1", inPercent: true }), "1", "the % shows before the total");
+assert.equal(shownCm({ total: "1,00,000", saved: "3000.00", percent: "1", inPercent: false }), "3,000.00", "a saved CM wins");
+assert.equal(shownCm({ total: "1,00,000", saved: "3000.00", percent: "1", inPercent: true }), "3");
+// The one CM button: 0 removes, a Ref.No. pays, otherwise a changed CM is only saved.
+{
+  const row = { amount: "3,000", saved: "1000.00", reference: "", paidOn: "2026-12-02", today: "2026-12-02", payable: true };
+  assert.equal(cmRowStep(row), "SAVE", "edit later without paying");
+  assert.equal(cmRowStep({ ...row, amount: "1,000.00" }), null, "unchanged: nothing to do");
+  assert.equal(cmRowStep({ ...row, amount: "0" }), "REMOVE");
+  assert.equal(cmRowStep({ ...row, amount: "0.00", reference: "UTR1" }), "REMOVE", "0 removes even with a Ref.No.");
+  assert.equal(cmRowStep({ ...row, reference: "UTR1" }), "PAY");
+  assert.equal(cmRowStep({ ...row, reference: "UTR1", paidOn: "2026-12-03" }), null, "no future paid date");
+  assert.equal(cmRowStep({ ...row, reference: "UTR1", payable: false }), "SAVE", "on hold: edit only");
+  assert.equal(cmRowStep({ ...row, amount: "" }), null);
+}
+// What the server saves (saveCommissionPayout → parseRupees): % on → the browser's rupees, % off → the typed rupees, both to the paisa.
+for (const [sent, paise] of [[cmFromPercent("10,00,000", "2.5"), 2500000n], [cmFromPercent("7,77,777", "1.75"), 1361110n], ["25,000", 2500000n]] as const) {
+  const read = parseRupees(sent ?? "");
+  assert.ok("paise" in read && read.paise === paise, `server reads ${sent} as ${paise} paise`);
 }
 
 // --- rupee boxes take money only: digits, one ".", two paise digits, Indian commas

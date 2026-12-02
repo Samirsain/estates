@@ -43,6 +43,7 @@ export default async function PaymentCalculatorPage({
       project: { select: { name: true, projectCode: true } },
       plot: { select: { plotNumber: true, plotType: true } },
       primaryPerson: { select: { fullName: true, customerProfile: { select: { customerId: true } } } },
+      soldByPerson: { select: { fullName: true, memberProfile: { select: { memberId: true } } } },
     },
   });
 
@@ -53,17 +54,22 @@ export default async function PaymentCalculatorPage({
       staffAccountId={actor.staffAccountId}
       initialBookingId={booking ?? null}
       expiresAt={access.expiresAt}
-      bookings={bookings.map((b) => ({
-        id: b.id,
-        bookingNumber: b.bookingNumber ?? "",
-        projectId: b.projectId,
-        project: `${b.project.projectCode} · ${b.project.name}`,
-        plot: b.plot.plotNumber,
-        plotType: b.plot.plotType.toLowerCase().replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase()),
-        status: b.status.toLowerCase().replaceAll("_", " "),
-        customer: b.primaryPerson?.fullName ?? "Customer Pending",
-        customerId: b.primaryPerson?.customerProfile?.customerId ?? null,
-      }))}
+      bookings={bookings.map((b) => {
+        // Owner 2 Dec 2026: the booking's Customer, or its Member when booked without a Customer (24 Nov rule).
+        const member = b.primaryPerson ? null : b.soldByPerson;
+        return {
+          id: b.id,
+          bookingNumber: b.bookingNumber ?? "",
+          projectId: b.projectId,
+          project: `${b.project.projectCode} · ${b.project.name}`,
+          plot: b.plot.plotNumber,
+          plotType: b.plot.plotType.toLowerCase().replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase()),
+          status: b.status.toLowerCase().replaceAll("_", " "),
+          person: b.primaryPerson?.fullName ?? member?.fullName ?? "Customer Pending",
+          personId: b.primaryPerson ? b.primaryPerson.customerProfile?.customerId ?? null : member?.memberProfile?.memberId ?? null,
+          personType: member ? "Member" as const : "Customer" as const,
+        };
+      })}
     />
   );
 }
