@@ -11,7 +11,9 @@ export type PlotCorner = "NE" | "NW" | "SW" | "SE";
 
 export function sketchEdges(lengths: Partial<Record<SketchSide, number>>, corner?: PlotCorner): SketchEdge[] {
   const named = (["NORTH", "EAST", "SOUTH", "WEST"] as const).filter((side) => (lengths[side] ?? 0) > 0);
-  if (named.length === 4 && corner && (lengths.OTHER ?? 0) > 0) return cutCorner(lengths as Record<SketchSide, number>, corner);
+  if (named.length === 4 && corner && (lengths.OTHER ?? 0) > 0) {
+    return cutCorner(sketchEdges({ NORTH: lengths.NORTH, EAST: lengths.EAST, SOUTH: lengths.SOUTH, WEST: lengths.WEST }), corner, lengths.OTHER!);
+  }
   if (named.length === 4) {
     const [n, e, s, w] = [lengths.NORTH!, lengths.EAST!, lengths.SOUTH!, lengths.WEST!];
     // South end = (s·cosθ, w + s·sinθ), y down. |South end − North end| = e gives
@@ -54,46 +56,31 @@ export function sketchEdges(lengths: Partial<Record<SketchSide, number>>, corner
 }
 
 /**
- * Other cuts one corner; the other three are square. The two uncut sides give the full
- * width and length; each cut side keeps its own length and Other joins their ends (drawn
- * at the gap's length, labelled with its typed one). y runs down, North on top.
+ * Other cuts one corner (owner, 2 Dec 2026, entry B): the four full sides are drawn as above,
+ * then each of the two sides meeting at that corner is pulled back by Other ÷ √2 from it and
+ * Other joins the two new ends — a 45° cut on a square corner.
  */
-function cutCorner(l: Record<SketchSide, number>, corner: PlotCorner): SketchEdge[] {
-  const width = corner.startsWith("N") ? l.SOUTH : l.NORTH;
-  const length = corner.endsWith("E") ? l.WEST : l.EAST;
-  const edge = (side: SketchSide, x1: number, y1: number, x2: number, y2: number): SketchEdge => ({ side, x1, y1, x2, y2 });
-  switch (corner) {
-    case "NE":
-      return [
-        edge("NORTH", 0, 0, l.NORTH, 0),
-        edge("OTHER", l.NORTH, 0, width, length - l.EAST),
-        edge("EAST", width, length - l.EAST, width, length),
-        edge("SOUTH", 0, length, width, length),
-        edge("WEST", 0, 0, 0, length),
-      ];
-    case "NW":
-      return [
-        edge("NORTH", width - l.NORTH, 0, width, 0),
-        edge("EAST", width, 0, width, length),
-        edge("SOUTH", 0, length, width, length),
-        edge("WEST", 0, length - l.WEST, 0, length),
-        edge("OTHER", 0, length - l.WEST, width - l.NORTH, 0),
-      ];
-    case "SW":
-      return [
-        edge("NORTH", 0, 0, width, 0),
-        edge("EAST", width, 0, width, length),
-        edge("SOUTH", width - l.SOUTH, length, width, length),
-        edge("OTHER", 0, l.WEST, width - l.SOUTH, length),
-        edge("WEST", 0, 0, 0, l.WEST),
-      ];
-    case "SE":
-      return [
-        edge("NORTH", 0, 0, width, 0),
-        edge("EAST", width, 0, width, l.EAST),
-        edge("OTHER", width, l.EAST, l.SOUTH, length),
-        edge("SOUTH", 0, length, l.SOUTH, length),
-        edge("WEST", 0, 0, 0, length),
-      ];
-  }
+function cutCorner(edges: SketchEdge[], corner: PlotCorner, other: number): SketchEdge[] {
+  const meet = { NE: ["NORTH", "EAST"], NW: ["NORTH", "WEST"], SW: ["SOUTH", "WEST"], SE: ["SOUTH", "EAST"] }[corner];
+  const [a, b] = meet.map((side) => edges.find((e) => e.side === side)!);
+  // The corner is the end the two sides share.
+  const ends = (e: SketchEdge) => [[e.x1, e.y1], [e.x2, e.y2]] as const;
+  const same = (p: readonly number[], q: readonly number[]) => Math.abs(p[0] - q[0]) < 1e-9 && Math.abs(p[1] - q[1]) < 1e-9;
+  const at = ends(a).find((p) => ends(b).some((q) => same(p, q)))!;
+  const leg = other / Math.SQRT2;
+  const pull = (e: SketchEdge) => {
+    const atStart = same([e.x1, e.y1], at);
+    const [fx, fy] = atStart ? [e.x2, e.y2] : [e.x1, e.y1];
+    const length = Math.hypot(at[0] - fx, at[1] - fy) || 1;
+    const t = Math.min(leg, length) / length;
+    const tip = [at[0] + (fx - at[0]) * t, at[1] + (fy - at[1]) * t] as const;
+    const edge: SketchEdge = atStart ? { ...e, x1: tip[0], y1: tip[1] } : { ...e, x2: tip[0], y2: tip[1] };
+    return { edge, tip };
+  };
+  const cutA = pull(a);
+  const cutB = pull(b);
+  return [
+    ...edges.map((e) => (e === a ? cutA.edge : e === b ? cutB.edge : e)),
+    { side: "OTHER", x1: cutA.tip[0], y1: cutA.tip[1], x2: cutB.tip[0], y2: cutB.tip[1] },
+  ];
 }

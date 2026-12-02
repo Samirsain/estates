@@ -3224,17 +3224,16 @@ assert.equal(addDays("", 1), "");
   assert.equal(quad.widthFt!.toString(), "32");
   assert.equal(quad.lengthFt!.toString(), "48");
   assert.equal(quad.areaSqFt.toString(), "1536");
-  // Other cuts one corner (owner, 2 Dec 2026, option B): the full rectangle of the two uncut
-  // sides minus the cut triangle; Width × Length are the uncut sides.
-  const cutNE = sidesSize({ northFt: "30", eastFt: "40", southFt: "40", westFt: "50", otherFt: "14", otherCorner: "NE" });
-  assert.equal(cutNE.areaSqFt.toString(), "1950");
-  assert.equal(cutNE.widthFt!.toString(), "40");
-  assert.equal(cutNE.lengthFt!.toString(), "50");
-  assert.equal(sidesSize({ northFt: "30", westFt: "40", southFt: "40", eastFt: "50", otherFt: "14", otherCorner: "NW" }).areaSqFt.toString(), "1950");
-  assert.equal(sidesSize({ southFt: "30", westFt: "40", northFt: "40", eastFt: "50", otherFt: "14", otherCorner: "SW" }).areaSqFt.toString(), "1950");
-  assert.equal(sidesSize({ southFt: "30", eastFt: "40", northFt: "40", westFt: "50", otherFt: "14", otherCorner: "SE" }).areaSqFt.toString(), "1950");
+  // Other cuts one corner (owner, 2 Dec 2026, entry option B): North, East, South, West are the
+  // full sides, Other the cut's slant at 45°; area = the four-side area minus Other² ÷ 4.
+  for (const corner of ["NE", "NW", "SW", "SE"] as const) {
+    const cut = sidesSize({ northFt: "20", eastFt: "20", southFt: "20", westFt: "20", otherFt: "8", otherCorner: corner });
+    assert.equal(cut.areaSqFt.toString(), "384", `cut ${corner}`);
+    assert.equal(cut.widthFt!.toString(), "20");
+  }
+  assert.equal(sidesSize({ northFt: "30", southFt: "34", eastFt: "50", westFt: "46", otherFt: "6", otherCorner: "SW" }).areaSqFt.toString(), "1527", "1,536 − 36 ÷ 4");
   assert.throws(() => sidesSize({ northFt: "30", southFt: "34", eastFt: "50", westFt: "46", otherFt: "6" }), /corner/, "Other needs its corner");
-  assert.throws(() => sidesSize({ northFt: "45", eastFt: "40", southFt: "40", westFt: "50", otherFt: "5", otherCorner: "NE" }), /North side cannot be longer than the South/);
+  assert.throws(() => sidesSize({ northFt: "10", eastFt: "10", southFt: "10", westFt: "10", otherFt: "20", otherCorner: "NE" }), /too long/);
   assert.throws(() => sidesSize({ northFt: "30", eastFt: "40", southFt: "40", westFt: "50", otherFt: "14", otherCorner: "XX" as "NE" }), /corner/);
   const tri = sidesSize({ northFt: "30", eastFt: "40", westFt: "50" });
   assert.equal(tri.areaSqFt.toString(), "600");
@@ -3258,11 +3257,12 @@ assert.equal(addDays("", 1), "");
   assert.deepEqual(q.find((e) => e.side === "NORTH"), { side: "NORTH", x1: 0, y1: 0, x2: 34, y2: 0 }, "North level on top");
   assert.ok(q.find((e) => e.side === "SOUTH")!.y2 > 8, "South runs down to the right, below West's foot");
   assert.ok(sketchEdges({ NORTH: 10, EAST: 10, SOUTH: 10, WEST: 100 }).every((e) => [e.x1, e.y1, e.x2, e.y2].every(Number.isFinite)), "sides that cannot close still draw");
-  // With Other at a corner: that corner is cut, the other three square, each side at its length.
+  // With Other at a corner: the two sides meeting there lose Other ÷ √2 each and Other joins them.
   for (const corner of ["NE", "NW", "SW", "SE"] as const) {
-    const cut = { NE: { NORTH: 30, EAST: 40, SOUTH: 40, WEST: 50 }, NW: { NORTH: 30, WEST: 40, SOUTH: 40, EAST: 50 }, SW: { SOUTH: 30, WEST: 40, NORTH: 40, EAST: 50 }, SE: { SOUTH: 30, EAST: 40, NORTH: 40, WEST: 50 } }[corner];
-    const drawn = sketchEdges({ ...cut, OTHER: 14 }, corner);
-    assert.deepEqual(lengthsOf(drawn), { ...cut, OTHER: 14 }, `cut ${corner}: every side at its length`);
+    const drawn = lengthsOf(sketchEdges({ NORTH: 20, EAST: 20, SOUTH: 20, WEST: 20, OTHER: 8 }, corner));
+    const cut = { NE: ["NORTH", "EAST"], NW: ["NORTH", "WEST"], SW: ["SOUTH", "WEST"], SE: ["SOUTH", "EAST"] }[corner];
+    assert.equal(drawn.OTHER, 8, `cut ${corner}: Other drawn at its length`);
+    for (const side of ["NORTH", "EAST", "SOUTH", "WEST"]) assert.equal(drawn[side], cut.includes(side) ? 14 : 20, `cut ${corner}: ${side}`);
   }
   const t = sketchEdges({ NORTH: 30, WEST: 40, EAST: 50 });
   const edge = (s: string) => t.find((e) => e.side === s)!;
