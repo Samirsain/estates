@@ -41,14 +41,13 @@ export type PlotSideLengths = {
   otherCorner?: PlotCorner;
 };
 
-/** The corner Other cuts → the two sides it shortens (horizontal first) and their full opposites. */
+/** The corner Other cuts → the two sides that meet there (horizontal first). */
 const CUT: Record<PlotCorner, readonly ["northFt" | "southFt", "eastFt" | "westFt"]> = {
   NE: ["northFt", "eastFt"],
   NW: ["northFt", "westFt"],
   SW: ["southFt", "westFt"],
   SE: ["southFt", "eastFt"],
 };
-const FACING = { northFt: "southFt", southFt: "northFt", eastFt: "westFt", westFt: "eastFt" } as const;
 export const CORNER_LABEL: Record<PlotCorner, string> = { NE: "N-E", NW: "N-W", SW: "S-W", SE: "S-E" };
 
 const SIDE_NAME = { northFt: "North", eastFt: "East", southFt: "South", westFt: "West", otherFt: "Other" } as const;
@@ -102,21 +101,19 @@ export function sidesSize(sides: PlotSideLengths): { widthFt: Decimal | null; le
     side("otherFt");
     const corner = sides.otherCorner;
     if (!corner || !(corner in CUT)) throw new Error("Choose the corner the Other side cuts: N-E, N-W, S-W or S-E.");
-    // Option B (owner, 2 Dec 2026): the rectangle of the two uncut sides minus the cut triangle.
-    // Other's own length is its label; the area comes from how much it shortens its two sides.
+    // Owner, 2 Dec 2026 (entry B): North, East, South, West are the full sides, as for any Plot;
+    // Other is the slant across the chosen corner, cut at 45°. Each side meeting there loses
+    // Other ÷ √2, and the area loses that triangle: Other² ÷ 4.
     const [cutX, cutY] = CUT[corner];
-    const widthFt = side(FACING[cutX]);
-    const lengthFt = side(FACING[cutY]);
-    const legX = widthFt.sub(side(cutX));
-    const legY = lengthFt.sub(side(cutY));
-    for (const [leg, cut] of [[legX, cutX], [legY, cutY]] as const) {
-      if (leg.lt(0)) {
-        throw new Error(
-          `The ${SIDE_NAME[cut]} side cannot be longer than the ${SIDE_NAME[FACING[cut]]} side when the ${CORNER_LABEL[corner]} corner is cut.`
-        );
+    const leg = side("otherFt").div(new D(2).sqrt());
+    for (const cut of [cutX, cutY]) {
+      if (leg.gt(side(cut))) {
+        throw new Error(`Other is too long for the ${CORNER_LABEL[corner]} corner: it would cut away the whole ${SIDE_NAME[cut]} side.`);
       }
     }
-    return { widthFt, lengthFt, areaSqFt: widthFt.mul(lengthFt).sub(legX.mul(legY).div(2)) };
+    const widthFt = side("northFt").add(side("southFt")).div(2);
+    const lengthFt = side("eastFt").add(side("westFt")).div(2);
+    return { widthFt, lengthFt, areaSqFt: widthFt.mul(lengthFt).sub(side("otherFt").pow(2).div(4)) };
   }
   if (main.length === 4) {
     const widthFt = side("northFt").add(side("southFt")).div(2);

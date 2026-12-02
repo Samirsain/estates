@@ -423,8 +423,9 @@ function SideBoxes({ sides, onChange, className }: { sides: SideTexts; onChange:
         <input
           key={key}
           className={className}
-          aria-label={`${name} side`}
-          title={`${name} side`}
+          aria-label={key === "otherFt" ? "Other: the cut corner's slant" : `${name} side`}
+          // Owner, 2 Dec 2026 (entry B): N, E, S, W are the full sides; Other is the slant across the cut corner.
+          title={key === "otherFt" ? "Other: the slant across the cut corner (N, E, S, W stay full)" : `${name} side (full length)`}
           placeholder={short}
           value={sides[key]}
           onChange={sizeChange(sides[key], (v) => onChange({ ...sides, [key]: v }))}
