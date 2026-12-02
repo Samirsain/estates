@@ -3236,13 +3236,19 @@ assert.equal(addDays("", 1), "");
   assert.equal(sidesSize({ northFt: parseDimension(`30'6"`), southFt: "30.5", eastFt: "40", westFt: "40" }).widthFt!.toString(), "30.5");
   assert.equal(calculateAreas({ kind: "SIDES", sides: { northFt: "30", southFt: "34", eastFt: "50", westFt: "46" } }).areaSqYd.toString(), "170.6667");
 
-  // The drawing: North on top, South below at their own lengths, joined on the West edge;
+  // The drawing (owner, 2 Dec 2026: "layout sahi nahi"): every side drawn to its own length —
+  // North level on top, West straight down from its left end, South angled so East closes true;
   // a triangle drawn true to its three lengths, whatever the three are named.
-  const q = sketchEdges({ NORTH: 30, SOUTH: 34, EAST: 50, WEST: 46 });
-  assert.deepEqual(q.find((e) => e.side === "SOUTH"), { side: "SOUTH", x1: 0, y1: 48, x2: 34, y2: 48 });
+  const len = (e: { x1: number; y1: number; x2: number; y2: number }) => Math.round(Math.hypot(e.x2 - e.x1, e.y2 - e.y1));
+  const lengthsOf = (edges: ReturnType<typeof sketchEdges>) => Object.fromEntries(edges.map((e) => [e.side, len(e)]));
+  assert.deepEqual(lengthsOf(sketchEdges({ NORTH: 34, EAST: 23, SOUTH: 44, WEST: 8 })), { NORTH: 34, EAST: 23, SOUTH: 44, WEST: 8 }, "the owner's plot 12");
+  assert.deepEqual(lengthsOf(sketchEdges({ NORTH: 30, EAST: 50, SOUTH: 34, WEST: 46 })), { NORTH: 30, EAST: 50, SOUTH: 34, WEST: 46 });
+  const q = sketchEdges({ NORTH: 34, EAST: 23, SOUTH: 44, WEST: 8 });
+  assert.deepEqual(q.find((e) => e.side === "NORTH"), { side: "NORTH", x1: 0, y1: 0, x2: 34, y2: 0 }, "North level on top");
+  assert.ok(q.find((e) => e.side === "SOUTH")!.y2 > 8, "South runs down to the right, below West's foot");
+  assert.ok(sketchEdges({ NORTH: 10, EAST: 10, SOUTH: 10, WEST: 100 }).every((e) => [e.x1, e.y1, e.x2, e.y2].every(Number.isFinite)), "sides that cannot close still draw");
   const t = sketchEdges({ NORTH: 30, WEST: 40, EAST: 50 });
   const edge = (s: string) => t.find((e) => e.side === s)!;
-  const len = (e: { x1: number; y1: number; x2: number; y2: number }) => Math.round(Math.hypot(e.x2 - e.x1, e.y2 - e.y1));
   assert.deepEqual([len(edge("NORTH")), len(edge("WEST")), len(edge("EAST"))], [30, 40, 50], "the triangle is drawn true to its lengths");
   const odd = sketchEdges({ NORTH: 30, SOUTH: 40, EAST: 50 });
   assert.equal(odd.length, 3, "odd names still draw");
