@@ -26,7 +26,47 @@ export type PlotStatus =
 export type AreaInput =
   | { kind: "REGULAR"; widthFt: string | number; lengthFt: string | number }
   /** Irregular Plot — the exact area is entered and a reason is compulsory. */
-  | { kind: "EXACT"; exactAreaSqFt: string | number; reason: string };
+  | { kind: "EXACT"; exactAreaSqFt: string | number; reason: string }
+  /** Irregular Plot measured by its sides (owner, 2 Dec 2026). */
+  | { kind: "SIDES"; sides: PlotSideLengths };
+
+/** An Irregular Plot's sides in decimal feet, already parsed (owner, 2 Dec 2026). */
+export type PlotSideLengths = { northFt?: string; eastFt?: string; southFt?: string; westFt?: string; otherFt?: string };
+
+const SIDE_NAME = { northFt: "North", eastFt: "East", southFt: "South", westFt: "West", otherFt: "Other" } as const;
+const given = (value: string | undefined) => value !== undefined && value !== null && String(value).trim() !== "";
+
+export function hasSides(sides: PlotSideLengths | undefined): boolean {
+  return !!sides && Object.values(sides).some((value) => given(value));
+}
+
+/**
+ * Owner, 2 Dec 2026. Four sides: Width = (North + South) ÷ 2, Length = (East + West) ÷ 2,
+ * area = Width × Length — "the same way as now". A fifth side (Other) is kept for the
+ * drawing and never added. Three sides: the triangle formula (Heron). Anything else is refused.
+ */
+export function sidesSize(sides: PlotSideLengths): { widthFt: Decimal | null; lengthFt: Decimal | null; areaSqFt: Decimal } {
+  const side = (key: keyof typeof SIDE_NAME) =>
+    measure(sides[key], `The ${SIDE_NAME[key]} side must be a number of feet greater than zero.`);
+  const main = (["northFt", "eastFt", "southFt", "westFt"] as const).filter((key) => given(sides[key]));
+  if (given(sides.otherFt)) {
+    if (main.length < 4) throw new Error("Other is the fifth side: enter North, East, South and West first.");
+    side("otherFt");
+  }
+  if (main.length === 4) {
+    const widthFt = side("northFt").add(side("southFt")).div(2);
+    const lengthFt = side("eastFt").add(side("westFt")).div(2);
+    return { widthFt, lengthFt, areaSqFt: widthFt.mul(lengthFt) };
+  }
+  if (main.length === 3) {
+    const [a, b, c] = main.map(side);
+    const s = a.add(b).add(c).div(2);
+    const product = s.mul(s.sub(a)).mul(s.sub(b)).mul(s.sub(c));
+    if (product.lte(0)) throw new Error("These three sides cannot make a triangle. Check the lengths.");
+    return { widthFt: null, lengthFt: null, areaSqFt: product.sqrt() };
+  }
+  throw new Error("Enter at least three sides: North, East, South or West (Other is a fifth).");
+}
 
 export type Areas = { areaSqFt: Decimal; areaSqYd: Decimal; areaSqM: Decimal };
 
@@ -52,6 +92,8 @@ export function calculateAreas(input: AreaInput): Areas {
     const width = measure(input.widthFt, "Width and Length must be numbers greater than zero.");
     const length = measure(input.lengthFt, "Width and Length must be numbers greater than zero.");
     areaSqFt = width.mul(length);
+  } else if (input.kind === "SIDES") {
+    areaSqFt = sidesSize(input.sides).areaSqFt;
   } else {
     if (!input.reason?.trim()) {
       throw new Error("An exact area override requires a compulsory reason.");
