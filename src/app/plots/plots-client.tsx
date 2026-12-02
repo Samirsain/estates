@@ -415,7 +415,52 @@ const parsedSides = (sides: SideTexts): PlotSideLengths => ({
 });
 
 /** The five side boxes, typed like Width and Length (40'6"); with Other, which corner it cuts. */
-function SideBoxes({ sides, onChange, className }: { sides: SideTexts; onChange: (sides: SideTexts) => void; className: string }) {
+function SideBoxes({
+  sides,
+  onChange,
+  className,
+  inline = false,
+}: {
+  sides: SideTexts;
+  onChange: (sides: SideTexts) => void;
+  className: string;
+  /** Prepare Inventory grid (owner, 2 Dec 2026): all on one line — the side's letter inside its box, the corner beside Other. */
+  inline?: boolean;
+}) {
+  const corner = sides.otherFt.trim() !== "" && (
+    <select
+      aria-label="Corner the Other side cuts"
+      className={`${className} ${inline ? "w-16 shrink-0" : "col-start-5"} px-0.5 text-[11px]`}
+      value={sides.otherCorner}
+      onChange={(e) => onChange({ ...sides, otherCorner: e.target.value })}
+    >
+      <option value="">Corner</option>
+      {Object.entries(CORNER_LABEL).map(([value, label]) => (
+        <option key={value} value={value}>{label}</option>
+      ))}
+    </select>
+  );
+  if (inline) {
+    return (
+      <div className="flex min-w-0 items-center gap-1">
+        {SIDE_BOXES.map(([key, short, name]) => (
+          <label key={key} className="relative min-w-0 flex-1">
+            <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-1.5 flex items-center text-[10px] font-semibold uppercase text-muted-foreground">
+              {short}
+            </span>
+            <input
+              className={`${className} ${key === "otherFt" ? "pl-9" : "pl-4"}`}
+              aria-label={key === "otherFt" ? "Other: the cut corner's slant" : `${name} side`}
+              title={key === "otherFt" ? "Other: the slant across the cut corner (N, E, S, W stay full)" : `${name} side (full length)`}
+              value={sides[key]}
+              onChange={sizeChange(sides[key], (v) => onChange({ ...sides, [key]: v }))}
+            />
+          </label>
+        ))}
+        {corner}
+      </div>
+    );
+  }
   return (
     <div className="grid grid-cols-5 gap-1">
       {/* The corner comes first in the reading order only once Other is typed: it sits under the boxes. */}
@@ -434,20 +479,8 @@ function SideBoxes({ sides, onChange, className }: { sides: SideTexts; onChange:
           />
         </label>
       ))}
-      {sides.otherFt.trim() !== "" && (
-        <select
-          aria-label="Corner the Other side cuts"
-          // Owner, 2 Dec 2026: small, under the Other box only, short corner names.
-          className={`${className} col-start-5 px-0.5 text-[11px]`}
-          value={sides.otherCorner}
-          onChange={(e) => onChange({ ...sides, otherCorner: e.target.value })}
-        >
-          <option value="">Corner</option>
-          {Object.entries(CORNER_LABEL).map(([corner, label]) => (
-            <option key={corner} value={corner}>{label}</option>
-          ))}
-        </select>
-      )}
+      {/* Small, under the Other box only, short corner names (owner, 2 Dec 2026). */}
+      {corner}
     </div>
   );
 }
@@ -2324,6 +2357,7 @@ export function PrepareInventoryForm({
                     from them and can still be typed in the Area column. */}
                 {row.irregular ? (
                   <SideBoxes
+                    inline
                     sides={row.sides}
                     onChange={(sides) => update(i, { sides })}
                     className="h-8 w-full min-w-0 rounded-lg border border-border bg-muted px-1 text-center text-[11px] text-foreground focus:outline-none focus:ring-1 focus:ring-ring focus:bg-card transition-colors"
