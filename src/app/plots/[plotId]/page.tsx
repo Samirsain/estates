@@ -29,6 +29,7 @@ import {
   buildPlcSnapshot,
   locationChargeLabel,
   shortSides,
+  sideTexts,
 } from "@/lib/domain/inventory";
 import { DEAL_CANCELLED_MESSAGE } from "@/lib/domain/acquisition";
 import { getPlot, plotDeleteBlocker } from "@/lib/services/inventory-service";
@@ -717,6 +718,7 @@ export default async function PlotDetailPage({ params }: { params: Promise<{ plo
                 lengthFt: plot.lengthFt?.toString() ?? "",
                 exactAreaSqFt: plot.exactAreaSqFt?.toString() ?? "",
                 exactAreaReason: plot.exactAreaReason ?? "",
+                sides: sideTexts(plot),
                 boundaries: plot.boundaries.map((b) => ({
                   side: b.side,
                   kind: b.kind,
