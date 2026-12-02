@@ -2051,16 +2051,16 @@ function BookingDetailPanel({
         ) : (
           <MaybeMore count={supersededCommissions}>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[46rem] text-xs">
+              <table className="w-full min-w-[36rem] text-xs">
                 <thead className="border-b border-border/60">
                   <tr>
+                    {/* Owner, 2 Dec 2026: Type · Beneficiary · Eligibility · Status · Date. Sale commission is
+                        paid from the payment worksheet, so the Date fills itself when the MD pays there. */}
                     <th className={CTH}>Type</th>
                     <th className={CTH}>Beneficiary</th>
-                    <th className={CTH}>Rate</th>
-                    <th className={CTH}>Ready at</th>
                     <th className={CTH}>Eligibility</th>
-                    <th className={CTH}>Payment</th>
-                    <th className={CTH}>Action</th>
+                    <th className={CTH}>Status</th>
+                    <th className={CTH}>Date</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -2090,10 +2090,6 @@ function BookingDetailPanel({
                           as={c.beneficiaryRole.endsWith("MEMBER") ? "member" : undefined}
                         />
                       </td>
-                      {/* The rate carries its unit: "3.00" beside a milestone
-                          percentage read as two halves of one number. */}
-                      <td className="tabular-nums">{rateOf(c)}</td>
-                      <td className="tabular-nums">{c.milestonePercent}%</td>
                       <td>
                         <Badge
                           variant={
@@ -2152,16 +2148,7 @@ function BookingDetailPanel({
                               : `Cleared — ${rec.clearedHow === "SET_OFF" ? "set off" : "repaid"}`}
                           </span>
                         ))}
-                      </td>
-                      <td className="whitespace-nowrap">
-                        {/* Owner, 3 Nov 2026 — once paid the Action cell had nothing in it;
-                            the payout's reference (NEFT / UTR) and date sit here instead. */}
-                        {c.reference && (
-                          <span className="block text-[11px] text-muted-foreground">
-                            {c.reference}
-                            {c.paidOn ? ` · ${formatIst(c.paidOn)}` : ""}
-                          </span>
-                        )}
+                        {/* No Action column (owner, 2 Dec 2026): what actions remain sit under the status. */}
                         {permissions.approvePaidEarly && c.isCurrent && c.holdReason === "OLD_RECOVERY_PENDING" && (
                           <Button
                             size="xs"
@@ -2354,6 +2341,8 @@ function BookingDetailPanel({
                             </span>
                           )}
                       </td>
+                      {/* The paid date, set when the MD records the payment in the worksheet. */}
+                      <td className="whitespace-nowrap tabular-nums">{c.paidOn ? formatIst(c.paidOn) : "—"}</td>
                     </tr>
                   ))}
                 </tbody>

@@ -15,14 +15,11 @@ import { Wallet } from "lucide-react";
 import { Section } from "@/components/record-section";
 import { Badge } from "@/components/ui/badge";
 import { formatIst } from "@/lib/tasks";
-import { instalmentRows, duePct, paidPct, paymentSummary, shareOfInstalment, TOTAL_UNITS } from "@/lib/domain/payment-percent";
+import { instalmentRows, duePct, paidPct, paymentSummary, TOTAL_UNITS } from "@/lib/domain/payment-percent";
 import type { BookingDetail } from "./actions";
 
 const TH = "px-2 pb-2 text-center text-[11px] font-medium uppercase tracking-wide text-muted-foreground";
 const TD = "px-2 py-2.5 text-center align-middle tabular-nums";
-const PAYMENT_BADGE = { COMPLETE: "success", PARTIAL: "warning", UNPAID: "outline" } as const;
-const PAYMENT_LABEL = { COMPLETE: "Paid", PARTIAL: "Part paid", UNPAID: "Not paid" } as const;
-const DUE_LABEL = { UPCOMING: "Not due yet", DUE_TODAY: "Due today", OVERDUE: "Late" } as const;
 
 const day = (d: string) => formatIst(`${d}T00:00:00+05:30`);
 
@@ -99,15 +96,14 @@ export function PaymentInstalmentsPanel({
                       {/* The day the last payment reached this instalment. */}
                       <td className={TD}>{last ? formatIst(last) : "—"}</td>
                       <td className={TD}>{duePct(r.pending)}</td>
+                      {/* Owner, 2 Dec 2026: one word — Paid, or Pending (Late once its due date has passed). */}
                       <td className={TD}>
-                        <Badge variant={PAYMENT_BADGE[r.payment]}>{PAYMENT_LABEL[r.payment]}</Badge>
-                        {r.payment === "PARTIAL" && (
-                          <span className="block text-[11px] text-muted-foreground">{shareOfInstalment(r.received, r.target)} of this instalment paid</span>
-                        )}
-                        {r.due && (
-                          <span className={`block text-[11px] ${r.due === "OVERDUE" ? "text-red-700" : "text-muted-foreground"}`}>
-                            {DUE_LABEL[r.due]}
-                          </span>
+                        {r.payment === "COMPLETE" ? (
+                          <Badge variant="success">Paid</Badge>
+                        ) : r.due === "OVERDUE" ? (
+                          <Badge variant="destructive">Late</Badge>
+                        ) : (
+                          <Badge variant="warning">Pending</Badge>
                         )}
                       </td>
                     </tr>
