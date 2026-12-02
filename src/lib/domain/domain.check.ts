@@ -48,6 +48,7 @@ import {
   isOpenSide,
   canEditPlotDetails,
   canSetRestriction,
+  sidesSize,
 } from "./inventory.ts";
 import {
   DEFAULT_CALENDAR,
@@ -167,7 +168,7 @@ import {
   validateBuyingCommission,
   validateChangePlot,
 } from "./acquisition.ts";
-import { istDay, formatIst, formatIstDateTime } from "../tasks.ts";
+import { istDay, formatIst, formatIstDateTime, parseDimension } from "../tasks.ts";
 import { allocate, CREDIT_REASON, creditStatus, validateTripSettings, type AllocatableCredit } from "./trip.ts";
 import { MAX_TOKENS, allocate as allocateTokens, tokenFigures, validateBusinessDay, validateTokenQuantity } from "./tokens.ts";
 import { createsInviteCycle } from "./network.ts";
@@ -3213,6 +3214,26 @@ assert.equal(addDays("", 1), "");
   const loose = readCityCsv('city name,state name,state code,country name,country code\r\n"Nohar",Rajasthan,RJ,India,IN\n\n');
   assert.ok(Array.isArray(loose) && loose.length === 1 && loose[0].city.code === undefined && loose[0].city.active === true);
   assert.ok("error" in readCityCsv("Name,Code\nNohar,NHR"));
+}
+
+// Irregular Plot from its sides (owner, 2 Dec 2026): 4 sides average N/S and E/W, Other is
+// never added, 3 sides use the triangle formula.
+{
+  const quad = sidesSize({ northFt: "30", southFt: "34", eastFt: "50", westFt: "46" });
+  assert.equal(quad.widthFt!.toString(), "32");
+  assert.equal(quad.lengthFt!.toString(), "48");
+  assert.equal(quad.areaSqFt.toString(), "1536");
+  assert.equal(sidesSize({ northFt: "30", southFt: "34", eastFt: "50", westFt: "46", otherFt: "6" }).areaSqFt.toString(), "1536", "Other is not added");
+  const tri = sidesSize({ northFt: "30", eastFt: "40", westFt: "50" });
+  assert.equal(tri.areaSqFt.toString(), "600");
+  assert.equal(tri.widthFt, null);
+  assert.equal(sidesSize({ northFt: "30", southFt: "40", eastFt: "50" }).areaSqFt.toString(), "600", "any three names");
+  assert.throws(() => sidesSize({ northFt: "10", eastFt: "10", westFt: "30" }), /triangle/);
+  assert.throws(() => sidesSize({ northFt: "30", eastFt: "40", westFt: "50", otherFt: "5" }), /Other/);
+  assert.throws(() => sidesSize({ northFt: "30", eastFt: "40" }), /three/);
+  assert.throws(() => sidesSize({ northFt: "0", eastFt: "40", westFt: "50" }));
+  assert.equal(sidesSize({ northFt: parseDimension(`30'6"`), southFt: "30.5", eastFt: "40", westFt: "40" }).widthFt!.toString(), "30.5");
+  assert.equal(calculateAreas({ kind: "SIDES", sides: { northFt: "30", southFt: "34", eastFt: "50", westFt: "46" } }).areaSqYd.toString(), "170.6667");
 }
 
 console.log("domain.check.ts OK");
