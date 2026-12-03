@@ -2048,7 +2048,7 @@ export function EditPlotDetailsDialog({
         </Field>
         {sizeMode === "SIZE" && (
           <>
-            <Field label="Width ft">
+            <Field label="Width ft (Primary Road)">
               <Input
                 className="h-8"
                 value={form.widthFt}
@@ -2358,7 +2358,7 @@ export function PrepareInventoryForm({
                 <div className="flex items-center gap-2">
                   <input
                     className="h-8 w-full rounded-lg border border-border bg-muted px-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring focus:bg-card transition-colors"
-                    placeholder="Width"
+                    placeholder="Width (Primary Road)"
                     value={row.widthFt}
                     onChange={sizeChange(row.widthFt, (v) => update(i, { widthFt: v }))}
                   />
