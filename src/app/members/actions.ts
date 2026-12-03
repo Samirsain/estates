@@ -383,7 +383,7 @@ export async function loadMemberDetail(memberProfileId: string) {
       plot: c.booking?.plot.plotNumber ?? c.acquisition?.plot?.plotNumber ?? c.acquisition?.propertyNumber ?? "—",
       plotType: c.booking?.plot.plotType ?? c.acquisition?.plot?.plotType ?? null,
       type: c.type,
-      percent: c.percent.toFixed(2),
+      percent: c.percent?.toFixed(2) ?? null,
       milestonePercent: c.milestonePercent.toFixed(0),
       eligibility: c.eligibility,
       holdReason: c.holdReason,

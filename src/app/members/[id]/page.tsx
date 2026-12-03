@@ -16,7 +16,7 @@ import { projectLabel } from "@/lib/utils";
 import { requireStaff } from "@/lib/security/current-actor";
 import { can, canViewField } from "@/lib/security/permissions";
 import { maskAadhaar, maskMobile, maskPan } from "@/lib/security/identity";
-import { eligibilityLabel, experienceSince, payoutStep, recoveryStep, type PayoutFix } from "@/lib/domain/commission";
+import { commissionRateLabel, eligibilityLabel, experienceSince, payoutStep, recoveryStep, type PayoutFix } from "@/lib/domain/commission";
 import { dealsInLabel, experienceLabel } from "@/lib/domain/member-business";
 import { adjustmentsWaiting } from "@/lib/services/recovery-service";
 import { formatIst, formatIstDateTime, formatPlotSize, istDay } from "@/lib/tasks";
@@ -696,7 +696,7 @@ export default async function MemberDetailPage({
           <span className="font-medium text-foreground">{words(c.type)}</span>{" "}
         </>
       )}
-      <span className="font-semibold tabular-nums text-foreground">{saleCommissionPrivate(c.type) ? "Set by MD" : `${c.percent.toFixed(2)}%`}</span>
+      <span className="font-semibold tabular-nums text-foreground">{saleCommissionPrivate(c.type) ? "Set by MD" : commissionRateLabel(c.percent)}</span>
       <span className="text-muted-foreground"> at {c.milestonePercent.toFixed(0)}% paid</span>
       <span className="block">
         {eligibilityLabel(c.eligibility)}
@@ -829,7 +829,7 @@ export default async function MemberDetailPage({
                     awaitingMd={!!c.earlyRequestedAt && !c.earlyApprovedAt}
                     recordId={c.id}
                     buying={!!c.acquisition}
-                    label={`${words(c.type)} ${saleCommissionPrivate(c.type) ? "Set by MD" : `${c.percent.toFixed(2)}%`} · ${d.ref} · ${d.plotNumber}`}
+                    label={`${words(c.type)} ${saleCommissionPrivate(c.type) ? "Set by MD" : commissionRateLabel(c.percent)} · ${d.ref} · ${d.plotNumber}`}
                     recovery={recoveryStep(c, adjusting.has(c.id))}
                     canRecover={actor.role === "ACCOUNTS"}
                     fix={fixFor(c)}

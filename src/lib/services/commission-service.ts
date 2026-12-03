@@ -15,11 +15,13 @@ import {
   BUYBACK_MIN_SOURCE_PAYMENT,
   buybackMilestoneMet,
   canMarkPaid,
+  commissionRateLabel,
   EARLY_BLOCKED_BY_HOLD,
   earlyPayable,
   generateCommission,
   needsPaymentTask,
   resolveEligibility,
+  samePercent,
   type CommissionInput,
   type CommissionOutcome,
   type Component,
@@ -57,6 +59,9 @@ export function termsOf(v: {
     version: v.version,
     directPercent: v.directEnabled && v.directPercent ? v.directPercent.toString() : null,
     loyaltyPercent: v.loyaltyEnabled && v.loyaltyPercent ? v.loyaltyPercent.toString() : null,
+    // On with no rate (owner, 3 Dec 2026): the line is made with no %, set by MD in the worksheet.
+    directEnabled: v.directEnabled,
+    loyaltyEnabled: v.loyaltyEnabled,
   };
 }
 
@@ -391,7 +396,7 @@ export async function generateForBooking(tx: Tx, bookingId: string, actorRef: st
     const unchanged =
       match &&
       match.beneficiaryPersonId === record.beneficiaryPersonId &&
-      new D(match.percent).eq(record.percent) &&
+      samePercent(match.percent, record.percent) &&
       new D(match.milestonePercent).eq(record.milestonePercent);
 
     if (unchanged) {
@@ -603,7 +608,7 @@ export async function reassessCommission(tx: Tx, bookingId: string, actorRef: st
             recordKind: "Commission",
             recordId: record.id,
             personId: record.beneficiaryPersonId,
-            recordName: `${booking.bookingNumber ?? booking.requestNo} · ${record.type} ${record.percent.toFixed(2)}%`,
+            recordName: `${booking.bookingNumber ?? booking.requestNo} · ${record.type} ${commissionRateLabel(record.percent)}`,
           })
         : null;
     const oldRecoveryPending =
@@ -671,7 +676,7 @@ export async function reassessCommission(tx: Tx, bookingId: string, actorRef: st
         recordKind: "Commission",
         recordId: record.id,
         // Trial: MD pays sale commission in the worksheet, and its % is not shown to staff.
-        recordName: `${booking.bookingNumber ?? booking.requestNo} · ${record.type}${saleCommissionPrivate(record.type) ? "" : ` ${record.percent.toFixed(2)}%`}`,
+        recordName: `${booking.bookingNumber ?? booking.requestNo} · ${record.type}${saleCommissionPrivate(record.type) ? "" : ` ${commissionRateLabel(record.percent)}`}`,
         purpose: COMMISSION_PAYMENT_PURPOSE,
         title: "Verify — Commission Paid",
         assigneeRole: saleCommissionPrivate(record.type) ? "MD" : "ACCOUNTS",
@@ -728,7 +733,7 @@ export async function refreshBuyingCommission(tx: Tx, acquisitionId: string, act
     recordKind: "Commission",
     recordId: record.id,
     personId: record.beneficiaryPersonId,
-    recordName: `${record.acquisition.acquisitionNo} · BUYING ${record.percent.toFixed(2)}%`,
+    recordName: `${record.acquisition.acquisitionNo} · BUYING ${commissionRateLabel(record.percent)}`,
   });
   const holdReason = controls.circumvention ? ("RECOVERY_CIRCUMVENTION_REVIEW" as const) : null;
   const eligibility = holdReason ? ("ON_HOLD" as const) : ("READY" as const);
@@ -738,7 +743,7 @@ export async function refreshBuyingCommission(tx: Tx, acquisitionId: string, act
     await ensureTask(tx, {
       recordKind: "Commission",
       recordId: record.id,
-      recordName: `${record.acquisition.acquisitionNo} · BUYING ${record.percent.toFixed(2)}%`,
+      recordName: `${record.acquisition.acquisitionNo} · BUYING ${commissionRateLabel(record.percent)}`,
       purpose: COMMISSION_PAYMENT_PURPOSE,
       title: "Verify — Buying Commission",
       assigneeRole: "ACCOUNTS",
@@ -776,7 +781,7 @@ async function commissionRecordName(tx: Tx, recordId: string) {
   const source = record.booking
     ? (record.booking.bookingNumber ?? record.booking.requestNo)
     : (record.acquisition?.acquisitionNo ?? "—");
-  return `${source} · ${record.type} ${record.percent.toFixed(2)}% · ${record.beneficiaryPerson.fullName}`;
+  return `${source} · ${record.type} ${commissionRateLabel(record.percent)} · ${record.beneficiaryPerson.fullName}`;
 }
 
 /**
@@ -838,7 +843,7 @@ export async function requestCommissionPaidEarly(args: {
           entity: "CommissionRecord",
           entityId: record.id,
           action: "PAID_EARLY_REQUESTED",
-          after: { beneficiaryPersonId: record.beneficiaryPersonId, type: record.type, percent: record.percent.toFixed(4) },
+          after: { beneficiaryPersonId: record.beneficiaryPersonId, type: record.type, percent: record.percent?.toFixed(4) ?? null },
           reason,
         },
       };
@@ -1106,7 +1111,7 @@ export async function markCommissionPaid(args: {
           entityId: record.id,
           action: payment,
           after: {
-            percent: record.percent.toFixed(4),
+            percent: record.percent?.toFixed(4) ?? null,
             reference: reference.rawValue,
             earlyApprovedByRef: approvedAt === record.earlyApprovedAt ? record.earlyApprovedByRef : args.actorRef,
             earlyApprovedAt: approvedAt?.toISOString() ?? null,

@@ -221,7 +221,7 @@ export default async function CalculatorPage({
       personRef: person.memberProfile?.memberId ?? person.customerProfile?.customerId ?? null,
       type: record.type,
       beneficiaryRole: record.beneficiaryRole,
-      percent: record.percent.toFixed(4),
+      percent: record.percent?.toFixed(4) ?? "",
       milestonePercent: record.milestonePercent.toFixed(0),
       eligibility: record.eligibility,
       holdReason: record.holdReason,

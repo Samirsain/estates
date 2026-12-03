@@ -159,7 +159,7 @@ export async function runReport(
         projectSettingsVersion: c.booking?.commissionVersion ? `V${c.booking.commissionVersion.version}` : null,
         // The engine writes the rate into the rule ("…/3%@25"), so it is private too.
         frozenRule: saleCommissionPrivate(c.type) ? null : c.ruleVersion,
-        percent: saleCommissionPrivate(c.type) ? null : c.percent.toFixed(2),
+        percent: saleCommissionPrivate(c.type) || c.percent === null ? null : c.percent.toFixed(2),
         milestonePercent: c.milestonePercent.toFixed(2),
         eligibility: c.eligibility,
         holdReason: c.holdReason,
@@ -200,7 +200,7 @@ export async function runReport(
           project: r.booking?.project.name ?? null,
           plotNumber: r.booking?.plot.plotNumber ?? null,
           projectSettingsVersion: r.booking?.commissionVersion ? `V${r.booking.commissionVersion.version}` : null,
-          percent: saleCommissionPrivate(r.type) ? null : r.percent.toFixed(2),
+          percent: saleCommissionPrivate(r.type) || r.percent === null ? null : r.percent.toFixed(2),
           qualified: r.qualifiedAt !== null,
           eligibility: r.eligibility,
           holdReason: r.holdReason,
@@ -526,11 +526,11 @@ export async function businessState(): Promise<BusinessState> {
     () => db.paymentReceivedEntry.count({ where: { status: "CONFIRMED" } }),
   ]);
 
-  const totalBuying = buyingRecords.reduce((sum, r) => sum.add(r.percent), new Prisma.Decimal(0));
+  const totalBuying = buyingRecords.reduce((sum, r) => (r.percent ? sum.add(r.percent) : sum), new Prisma.Decimal(0));
   // AC-04 — the cap is enforced on entry, so a row above it can only be legacy
   // data. It is surfaced rather than hidden: an exception that nobody can see
   // is an exception nobody corrects.
-  const overCap = buyingRecords.filter((r) => r.percent.gt(BUYING_CAP_PERCENT)).length;
+  const overCap = buyingRecords.filter((r) => r.percent?.gt(BUYING_CAP_PERCENT)).length;
 
   return {
     business: { customer: customerBusiness, member: memberBusiness, unclassified },

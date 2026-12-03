@@ -188,8 +188,8 @@ const currentRecords = (bookingId: string) =>
 const recordOf = (bookingId: string, type: "DIRECT" | "LOYALTY") =>
   db.commissionRecord.findFirstOrThrow({ where: { bookingId, type, isCurrent: true } });
 
-const shape = (r: { type: string; percent: Prisma.Decimal; milestonePercent: Prisma.Decimal }) =>
-  `${r.type}:${r.percent.toFixed(2)}@${r.milestonePercent.toFixed(0)}`;
+const shape = (r: { type: string; percent: Prisma.Decimal | null; milestonePercent: Prisma.Decimal }) =>
+  `${r.type}:${r.percent?.toFixed(2) ?? "MD"}@${r.milestonePercent.toFixed(0)}`;
 
 /** MD creates the version, which approves it (v2.1 §14). */
 async function approveVersion(
@@ -942,7 +942,7 @@ async function main() {
   assert.equal(state.buying.records, buyingRows.length);
   assert.equal(
     state.buying.totalPercent,
-    buyingRows.reduce((sum, r) => sum.add(r.percent), new Decimal(0)).toFixed(2)
+    buyingRows.reduce((sum, r) => sum.add(r.percent!), new Decimal(0)).toFixed(2)
   );
   assert.equal(state.paidEarly.processed, await db.commissionRecord.count({ where: { payment: "PAID_EARLY" } }));
   assert.ok(state.paidEarly.processed >= 1, "the Paid Early above is visible");

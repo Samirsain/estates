@@ -14,6 +14,7 @@ import { requireStaff } from "@/lib/security/current-actor";
 import { can, canViewField } from "@/lib/security/permissions";
 import { maskAadhaar, maskMobile, maskPan } from "@/lib/security/identity";
 import {
+  commissionRateLabel,
   eligibilityLabel,
   experienceSince,
   payoutStep,
@@ -783,7 +784,7 @@ export default async function CustomerDetailPage({
                         {c.type !== "LOYALTY" && <span className={SUB}>{words(c.type)} commission</span>}
                       </td>
                       <td className={`${CTD} font-medium tabular-nums`}>
-                        {saleCommissionPrivate(c.type) ? "Set by MD" : `${c.percent.toFixed(2)}%`}
+                        {saleCommissionPrivate(c.type) ? "Set by MD" : commissionRateLabel(c.percent)}
                       </td>
                       <td className={CTD}>
                         {eligibilityLabel(c.eligibility)}
@@ -807,7 +808,7 @@ export default async function CustomerDetailPage({
                           buying={!!c.acquisitionId}
                           recovery={recoveryStep(c, adjusting.has(c.id))}
                           canRecover={actor.role === "ACCOUNTS"}
-                          label={`${c.type === "LOYALTY" ? "Loyalty Points" : words(c.type)} ${saleCommissionPrivate(c.type) ? "Set by MD" : `${c.percent.toFixed(2)}%`} · ${
+                          label={`${c.type === "LOYALTY" ? "Loyalty Points" : words(c.type)} ${saleCommissionPrivate(c.type) ? "Set by MD" : commissionRateLabel(c.percent)} · ${
                             (c.booking ? (c.booking.bookingNumber ?? "Booking Request") : "")
                           }`}
                         />

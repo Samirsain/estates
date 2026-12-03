@@ -1194,7 +1194,7 @@ export async function loadBookingDetail(bookingId: string) {
       beneficiaryPersonId: c.beneficiaryPersonId,
       beneficiaryRole: c.beneficiaryRole,
       // Trial: MD sets sale commission in rupees in the worksheet; staff see its status only.
-      percent: saleCommissionPrivate(c.type) ? null : c.percent.toFixed(2),
+      percent: saleCommissionPrivate(c.type) || c.percent === null ? null : c.percent.toFixed(2),
       milestonePercent: c.milestonePercent.toFixed(0),
       eligibility: c.eligibility,
       holdReason: c.holdReason,

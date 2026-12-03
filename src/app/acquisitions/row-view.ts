@@ -109,7 +109,8 @@ export function toAcquisitionRow(a: AcquisitionWithRelations): AcquisitionRowVie
           beneficiary: a.commissions[0].beneficiaryPerson.fullName,
           beneficiaryPersonId: a.commissions[0].beneficiaryPersonId,
           beneficiaryCode: memberFirst(a.commissions[0].beneficiaryPerson),
-          percent: a.commissions[0].percent.toFixed(2),
+          // Buying Commission always carries its % (constraint commission_percent_bounds).
+          percent: a.commissions[0].percent!.toFixed(2),
           eligibility: a.commissions[0].eligibility,
           payment: a.commissions[0].payment,
           paidOn: a.commissions[0].paidOn?.toISOString() ?? null,

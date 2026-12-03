@@ -446,7 +446,7 @@ async function main() {
   const successor = await db.commissionRecord.create({ data: { ...copy, isCurrent: true, externalReferenceId: null, supersededById: null } });
   assert.equal((await listProjectCommission(project.id)).find((r) => r.recordId === successor.id)!.amount, "30000.00");
   // owner 2 Dec 2026: the line carries the Project's rate (the CM default), and one plot's commission can be removed
-  assert.equal((await listProjectCommission(project.id)).find((r) => r.recordId === successor.id)!.percent, successor.percent.toString());
+  assert.equal((await listProjectCommission(project.id)).find((r) => r.recordId === successor.id)!.percent, successor.percent?.toString() ?? null);
   await assert.rejects(removeWorksheetCommission({ actorRef: CRM, actorRole: "CRM", recordId: successor.id }), /Only MD/);
   await assert.rejects(removeWorksheetCommission({ ...md, recordId: direct.id }), /unpaid/, "a paid commission is never removed");
   await removeWorksheetCommission({ ...md, recordId: successor.id });

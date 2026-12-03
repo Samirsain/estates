@@ -290,6 +290,10 @@ assert.equal(shownCm({ total: "", saved: null, percent: "1", inPercent: false })
 assert.equal(shownCm({ total: "", saved: null, percent: "1", inPercent: true }), "1", "the % shows before the total");
 assert.equal(shownCm({ total: "1,00,000", saved: "3000.00", percent: "1", inPercent: false }), "3,000.00", "a saved CM wins");
 assert.equal(shownCm({ total: "1,00,000", saved: "3000.00", percent: "1", inPercent: true }), "3");
+// No rate on the line (owner, 3 Dec 2026): the CM box starts empty until the MD types.
+assert.equal(shownCm({ total: "1,00,000", saved: null, percent: null, inPercent: false }), "");
+assert.equal(shownCm({ total: "1,00,000", saved: null, percent: null, inPercent: true }), "");
+assert.equal(shownCm({ total: "1,00,000", saved: "2000", percent: null, inPercent: false }), "2,000");
 // The one CM button: 0 removes, a Ref.No. pays, otherwise a changed CM is only saved.
 {
   const row = { amount: "3,000", saved: "1000.00", reference: "", paidOn: "2026-12-02", today: "2026-12-02", payable: true };
