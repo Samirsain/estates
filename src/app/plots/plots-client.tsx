@@ -2046,31 +2046,11 @@ export function EditPlotDetailsDialog({
             ))}
           </select>
         </Field>
-        {sizeMode === "SIZE" && (
-          <>
-            <Field label="Width ft (Primary Road)">
-              <Input
-                className="h-8"
-                value={form.widthFt}
-                placeholder="40'6&quot;"
-                onChange={sizeChange(form.widthFt, (v) => setForm({ ...form, widthFt: v }))}
-              />
-            </Field>
-            <Field label="Length ft">
-              <Input
-                className="h-8"
-                value={form.lengthFt}
-                placeholder="50'"
-                onChange={sizeChange(form.lengthFt, (v) => setForm({ ...form, lengthFt: v }))}
-              />
-            </Field>
-          </>
-        )}
       </div>
 
-      {/* How the size is given: W × L for an ordinary Plot, Sides or Area for an irregular one. */}
+      {/* How the size is given (names: owner, 3 Dec 2026). */}
       <div role="group" aria-label="How the size is given" className="inline-flex rounded-lg border border-input p-0.5 text-xs">
-        {([["SIZE", "W × L"], ["SIDES", "Sides"], ["AREA", "Area"]] as const).map(([mode, label]) => (
+        {([["SIZE", "Width x Length"], ["SIDES", "Irregular Sides"], ["AREA", "Area In SQFT"]] as const).map(([mode, label]) => (
           <button
             key={mode}
             type="button"
@@ -2084,16 +2064,36 @@ export function EditPlotDetailsDialog({
           </button>
         ))}
       </div>
-      {/* North, East, South, West (full sides) and Other (the cut corner's slant). */}
-      {sided && (
-        <SideBoxes
-          sides={form.sides}
-          onChange={(sides) => setForm({ ...form, sides })}
-          className="h-8 w-full min-w-0 rounded-lg border border-input bg-card px-1 text-center text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        />
-      )}
-      {sizeMode === "AREA" && (
-        <div className="grid grid-cols-2 gap-2">
+      {/* Clicking a choice moves nothing (owner, 3 Dec 2026): all three sets of boxes share one
+          cell, so it is always the tallest one's height; only the chosen set is visible. */}
+      <div className="grid [&>*]:[grid-area:1/1]">
+        <div className={`grid grid-cols-2 gap-2 ${sizeMode === "SIZE" ? "" : "invisible"}`}>
+          <Field label="Width ft (Primary Road)">
+            <Input
+              className="h-8"
+              value={form.widthFt}
+              placeholder="40'6&quot;"
+              onChange={sizeChange(form.widthFt, (v) => setForm({ ...form, widthFt: v }))}
+            />
+          </Field>
+          <Field label="Length ft">
+            <Input
+              className="h-8"
+              value={form.lengthFt}
+              placeholder="50'"
+              onChange={sizeChange(form.lengthFt, (v) => setForm({ ...form, lengthFt: v }))}
+            />
+          </Field>
+        </div>
+        {/* North, East, South, West (full sides) and Other (the cut corner's slant). */}
+        <div className={sided ? "" : "invisible"}>
+          <SideBoxes
+            sides={form.sides}
+            onChange={(sides) => setForm({ ...form, sides })}
+            className="h-8 w-full min-w-0 rounded-lg border border-input bg-card px-1 text-center text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          />
+        </div>
+        <div className={`grid grid-cols-2 gap-2 ${sizeMode === "AREA" ? "" : "invisible"}`}>
           <Field label="Area sq ft">
             <Input
               className="h-8"
@@ -2111,7 +2111,7 @@ export function EditPlotDetailsDialog({
             />
           </Field>
         </div>
-      )}
+      </div>
 
       <p className="text-[11px] text-muted-foreground">
         Boundaries
