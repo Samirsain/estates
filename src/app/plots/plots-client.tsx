@@ -427,10 +427,12 @@ function SideBoxes({
   /** Prepare Inventory grid (owner, 2 Dec 2026): all on one line — the side's letter inside its box, the corner beside Other. */
   inline?: boolean;
 }) {
-  const corner = sides.otherFt.trim() !== "" && (
+  // On one line the picker gets its own 4rem: given straight to the select, w-16 lost to the
+  // box class's w-full and the picker took the whole row, squeezing the five boxes to nothing.
+  const picker = sides.otherFt.trim() !== "" && (
     <select
       aria-label="Corner the Other side cuts"
-      className={`${className} ${inline ? "w-16 shrink-0" : "col-start-5"} px-0.5 text-[11px]`}
+      className={`${className} ${inline ? "" : "col-start-5"} px-0.5 text-[11px]`}
       value={sides.otherCorner}
       onChange={(e) => onChange({ ...sides, otherCorner: e.target.value })}
     >
@@ -440,6 +442,7 @@ function SideBoxes({
       ))}
     </select>
   );
+  const corner = inline && picker ? <span className="w-16 shrink-0">{picker}</span> : picker;
   if (inline) {
     return (
       <div className="flex min-w-0 items-center gap-1">
@@ -512,8 +515,9 @@ function derivePreview(
         : parsedWidth && parsedLength
           ? calculateAreas({ kind: "REGULAR", widthFt: parsedWidth, lengthFt: parsedLength })
           : null;
-  } catch {
-    return { ...blank, issue: sided ? "Check the sides" : "Check Width and Length" };
+  } catch (e) {
+    // The sides' own reason ("Choose the corner the Other side cuts…") says what to do next.
+    return { ...blank, issue: sided ? (e instanceof Error ? e.message : "Check the sides") : "Check Width and Length" };
   }
 
   const measured = areas
