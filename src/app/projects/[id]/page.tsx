@@ -14,6 +14,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { requireStaff } from "@/lib/security/current-actor";
 import { listProjects } from "@/lib/services/project-service";
+import { paymentTrialEnabled } from "@/lib/domain/payment-percent";
 import CommissionSettings from "./commission-settings";
 import ProjectActions from "./project-actions";
 import { portalLinks, projectRowView } from "../row-view";
@@ -229,6 +230,7 @@ export default async function ProjectDetailPage({
             <CommissionSettings
               projectId={project.id}
               role={actor.role}
+              blankRateAllowed={paymentTrialEnabled()}
               versions={commissionVersions.map((v) => ({
                 id: v.id,
                 version: v.version,
