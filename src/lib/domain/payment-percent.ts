@@ -157,10 +157,11 @@ export function totalFromRate(areaSqFt: string, rate: string, plcPercent: string
  * What a CM box shows before the MD types in it (owner, 2 Dec 2026): the saved CM, else the
  * booking's frozen rate (the Project's default, e.g. 1%) of the plot total — in % or rupees.
  */
-export function shownCm(args: { total: string; saved: string | null; percent: string; inPercent: boolean }): string {
-  const rupees = args.saved ? formatRupeeTyping(args.saved) : cmFromPercent(args.total, args.percent) ?? "";
+export function shownCm(args: { total: string; saved: string | null; percent: string | null; inPercent: boolean }): string {
+  // No rate on the line (owner, 3 Dec 2026): nothing to default from — empty until the MD types.
+  const rupees = args.saved ? formatRupeeTyping(args.saved) : args.percent === null ? "" : cmFromPercent(args.total, args.percent) ?? "";
   if (!args.inPercent) return rupees;
-  return args.saved ? cmPercentOf(args.total, rupees) : args.percent;
+  return args.saved ? cmPercentOf(args.total, rupees) : args.percent ?? "";
 }
 
 /**

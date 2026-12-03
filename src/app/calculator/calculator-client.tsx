@@ -335,7 +335,7 @@ export default function CalculatorClient({
       key: nextKey.current++,
       personId: record.personId,
       type: record.type as CommissionType,
-      percent: Number(record.percent).toString(),
+      percent: record.percent === "" ? "" : Number(record.percent).toString(),
       record,
       derived: null,
     }));
@@ -379,7 +379,8 @@ export default function CalculatorClient({
         key: nextKey.current++,
         personId: c.beneficiaryPersonId,
         type: c.type,
-        percent: c.percent,
+        // A line set by MD has no % to work an amount from.
+        percent: c.percent ?? "",
         record: null,
         derived: {
           beneficiaryRole: c.beneficiaryRole,

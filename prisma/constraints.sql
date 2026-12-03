@@ -298,11 +298,13 @@ CREATE UNIQUE INDEX IF NOT EXISTS "one_current_commission_per_key"
   WHERE "isCurrent" = true;
 
 -- v2.1 §13, §63 — a commission percentage is never negative. Direct is at
--- most 5%, Loyalty at most 3%, Buying Commission at most 5%.
+-- most 5%, Loyalty at most 3%, Buying Commission at most 5%. A Direct or Loyalty
+-- line may have no percentage: the MD sets its amount in the worksheet (3 Dec 2026).
 ALTER TABLE "CommissionRecord" DROP CONSTRAINT IF EXISTS "commission_percent_bounds";
 ALTER TABLE "CommissionRecord" ADD CONSTRAINT "commission_percent_bounds"
-  CHECK ("percent" >= 0
-     AND (("type" = 'LOYALTY' AND "percent" <= 3) OR ("type" <> 'LOYALTY' AND "percent" <= 5)));
+  CHECK (("percent" IS NULL AND "type" IN ('DIRECT', 'LOYALTY'))
+     OR ("percent" >= 0
+         AND (("type" = 'LOYALTY' AND "percent" <= 3) OR ("type" <> 'LOYALTY' AND "percent" <= 5))));
 
 -- PRD §14.8 — On Hold always names its reason, and no other state carries one.
 ALTER TABLE "CommissionRecord" DROP CONSTRAINT IF EXISTS "hold_names_its_reason";

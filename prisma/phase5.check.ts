@@ -541,7 +541,7 @@ async function main() {
   });
   assert.equal(commissionBefore.length, 1, "a Member close earns one Direct component");
   assert.equal(commissionBefore[0].type, "DIRECT");
-  assert.equal(commissionBefore[0].percent.toFixed(2), "3.00");
+  assert.equal(commissionBefore[0].percent!.toFixed(2), "3.00");
 
   await submitChangePlot({
     idempotencyKey: key(),
@@ -574,7 +574,7 @@ async function main() {
     commissionBefore[0].id,
     "the same record continues — an unchanged combination is not regenerated"
   );
-  assert.equal(commissionAfter[0].percent.toFixed(2), "3.00", "and the percentage did not double");
+  assert.equal(commissionAfter[0].percent!.toFixed(2), "3.00", "and the percentage did not double");
   assert.equal(
     await db.commissionRecord.count({ where: { bookingId: bookingD } }),
     1,

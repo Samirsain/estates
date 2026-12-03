@@ -564,7 +564,7 @@ function MemberDetailPanel({
                         <span className="block text-[11px] font-medium text-foreground">{c.project}</span>
                       </td>
                       <td className="py-1">{c.type}</td>
-                      <td className="py-1 text-right tabular-nums">{c.percent}</td>
+                      <td className="py-1 text-right tabular-nums">{c.percent ?? "Set by MD"}</td>
                       <td className="py-1">
                         {eligibilityLabel(c.eligibility)}
                         {c.holdReason && (

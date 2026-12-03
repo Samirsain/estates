@@ -18,6 +18,7 @@ import { blocked, lockKey, runCommand, type Tx } from "./command";
 import { closeTasksFor, ensureTask } from "./task-service";
 import { type confirmPaymentReceived, correctPaymentReceived } from "./payment-service";
 import { markCommissionPaid } from "./commission-service";
+import { commissionRateLabel } from "@/lib/domain/commission";
 import { confirmPaymentGiven, correctPaymentGiven } from "./acquisition-service";
 import { clearRecovery, setOffRecovery } from "./recovery-service";
 import { decideCancellation } from "./cancellation-service";
@@ -105,7 +106,7 @@ async function place(tx: Tx, step: PaymentStep): Promise<Place> {
         targetKey: a.recordId,
         bookingId: r.bookingId,
         acquisitionId: r.acquisitionId,
-        label: `${a.early ? "Paid Early" : "Mark Paid"} — ${r.type} ${r.percent.toFixed(2)}% to ${r.beneficiaryPerson.fullName}${ref(a.reference)} · paid ${on(a.paidOn)}`,
+        label: `${a.early ? "Paid Early" : "Mark Paid"} — ${r.type} ${commissionRateLabel(r.percent)} to ${r.beneficiaryPerson.fullName}${ref(a.reference)} · paid ${on(a.paidOn)}`,
       };
     }
     case "PAYMENT_GIVEN": {
@@ -140,7 +141,7 @@ async function place(tx: Tx, step: PaymentStep): Promise<Place> {
         targetKey: a.recordId,
         bookingId: r.bookingId,
         acquisitionId: r.acquisitionId,
-        label: `Set Off — ${r.type} ${r.percent.toFixed(2)}% to ${r.beneficiaryPerson.fullName} against ${rec.recoveryNo}${ref(a.reference)} · ${on(a.setOffOn)}`,
+        label: `Set Off — ${r.type} ${commissionRateLabel(r.percent)} to ${r.beneficiaryPerson.fullName} against ${rec.recoveryNo}${ref(a.reference)} · ${on(a.setOffOn)}`,
       };
     }
     case "REFUND": {

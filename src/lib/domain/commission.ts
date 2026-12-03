@@ -34,8 +34,30 @@ export const FULL_MILESTONE = "100";
 /** v2.1 §41 — a Buyback stands in for a milestone only after 25% received. */
 export const BUYBACK_MIN_SOURCE_PAYMENT = "25";
 
-/** A Project version as frozen on a Booking (v2.1 §16). A null percent is Disabled. */
-export type FrozenTerms = { version: number; directPercent: string | null; loyaltyPercent: string | null };
+/**
+ * A Project version as frozen on a Booking (v2.1 §16). A null percent is Disabled — unless its
+ * flag says the benefit is on with no rate (owner, 3 Dec 2026): then the line is made with no %
+ * and the MD sets its amount in the Payment Worksheet. A missing flag means "on when it has a %".
+ */
+export type FrozenTerms = {
+  version: number;
+  directPercent: string | null;
+  loyaltyPercent: string | null;
+  directEnabled?: boolean;
+  loyaltyEnabled?: boolean;
+};
+
+/** A line's rate as staff read it: "3.00%", or "Set by MD" when the MD prices it in the worksheet. */
+export function commissionRateLabel(percent: { toFixed(dp: number): string } | string | null, dp = 2): string {
+  if (percent === null) return "Set by MD";
+  return `${typeof percent === "string" ? new D(percent).toFixed(dp) : percent.toFixed(dp)}%`;
+}
+
+/** Two rates are the same line's rate: both empty, or equal as numbers. */
+export function samePercent(a: string | null, b: { toString(): string } | null): boolean {
+  if (a === null || b === null) return a === null && b === null;
+  return new D(a).eq(new D(b.toString()));
+}
 
 export type CommissionTermsInput = {
   directEnabled: boolean;
@@ -60,15 +82,20 @@ export function rateLabel(percent: Numeric): string {
  */
 export function needsLoyaltyException(t: CommissionTermsInput): boolean {
   if (!t.loyaltyEnabled || t.loyaltyPercent === null || !RATE.test(t.loyaltyPercent.trim())) return false;
-  if (!t.directEnabled || t.directPercent === null || !RATE.test(t.directPercent.trim())) return true;
+  if (!t.directEnabled) return true;
+  // Direct on with no rate (set by MD in the worksheet): there is nothing to compare against.
+  if (t.directPercent === null || t.directPercent.trim() === "") return false;
+  if (!RATE.test(t.directPercent.trim())) return true;
   return new D(t.loyaltyPercent.trim()).gte(new D(t.directPercent.trim()));
 }
 
-export function validateCommissionTerms(t: CommissionTermsInput): Check {
+export function validateCommissionTerms(t: CommissionTermsInput, opts: { blankRateAllowed?: boolean } = {}): Check {
   const rate = (label: string, enabled: boolean, value: string | null, max: string): Check => {
     if (!enabled) {
       return value === null ? ok : fail(`${label} is Disabled, so it cannot carry a rate.`);
     }
+    // Ticked with no rate (owner, 3 Dec 2026): set in the Payment Worksheet, only while it is on.
+    if ((value === null || value.trim() === "") && opts.blankRateAllowed) return ok;
     if (value === null || !RATE.test(value.trim())) {
       return fail(`${label} needs a rate such as 3 or 2.5, with at most four decimals.`);
     }
@@ -308,7 +335,8 @@ export type Component = {
   type: CommissionType;
   beneficiaryRole: BeneficiaryRole;
   beneficiaryPersonId: string;
-  percent: string;
+  /** Null: the benefit is on with no rate — the MD sets the amount in the worksheet. */
+  percent: string | null;
   milestonePercent: string;
   /** The rule and Project version the percentage came from, frozen for traceability. */
   ruleVersion: string;
@@ -389,9 +417,9 @@ export function generateCommission(input: CommissionInput): CommissionOutcome {
   const v = `V${terms.version}`;
 
   const direct = (personId: string, rule: "THIRD_PARTY" | "SELF_PURCHASE"): Component[] => {
-    if (terms.directPercent === null) return [];
+    if (!(terms.directEnabled ?? terms.directPercent !== null)) return [];
     const milestone = rule === "SELF_PURCHASE" ? FULL_MILESTONE : DIRECT_MILESTONE;
-    const rate = rateLabel(terms.directPercent);
+    const rate = terms.directPercent === null ? null : rateLabel(terms.directPercent);
     return [
       {
         type: "DIRECT",
@@ -399,14 +427,14 @@ export function generateCommission(input: CommissionInput): CommissionOutcome {
         beneficiaryPersonId: personId,
         percent: rate,
         milestonePercent: milestone,
-        ruleVersion: `DIRECT/${rule}/${v}/${rate}%@${milestone}`,
+        ruleVersion: `DIRECT/${rule}/${v}/${rate === null ? "MD" : `${rate}%`}@${milestone}`,
       },
     ];
   };
 
   const loyalty = (personId: string, role: "CLOSING_CUSTOMER" | "REPEAT_PURCHASE_CUSTOMER"): Component[] => {
-    if (terms.loyaltyPercent === null || input.loyaltySubjectDeactivated) return [];
-    const rate = rateLabel(terms.loyaltyPercent);
+    if (!(terms.loyaltyEnabled ?? terms.loyaltyPercent !== null) || input.loyaltySubjectDeactivated) return [];
+    const rate = terms.loyaltyPercent === null ? null : rateLabel(terms.loyaltyPercent);
     const rule = role === "CLOSING_CUSTOMER" ? "INTRODUCED_BUYER" : "REPEAT_PURCHASE";
     return [
       {
@@ -415,7 +443,7 @@ export function generateCommission(input: CommissionInput): CommissionOutcome {
         beneficiaryPersonId: personId,
         percent: rate,
         milestonePercent: FULL_MILESTONE,
-        ruleVersion: `LOYALTY/${rule}/${v}/${rate}%@${FULL_MILESTONE}`,
+        ruleVersion: `LOYALTY/${rule}/${v}/${rate === null ? "MD" : `${rate}%`}@${FULL_MILESTONE}`,
       },
     ];
   };
@@ -457,8 +485,9 @@ export function generateCommission(input: CommissionInput): CommissionOutcome {
   );
 }
 
-export function totalOf(components: readonly { percent: Numeric }[]): Decimal {
-  return components.reduce((sum, c) => sum.add(new D(c.percent)), new D(0));
+export function totalOf(components: readonly { percent: Numeric | null }[]): Decimal {
+  // A line set by MD has no % to add.
+  return components.reduce((sum, c) => (c.percent === null ? sum : sum.add(new D(c.percent))), new D(0));
 }
 
 /* ------------------------------------------------------------ eligibility */

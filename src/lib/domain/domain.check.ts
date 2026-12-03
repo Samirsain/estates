@@ -150,6 +150,8 @@ import {
   type CommissionTermsInput,
   type FrozenTerms,
   type PersonFacts,
+  commissionRateLabel,
+  samePercent,
 } from "./commission.ts";
 import {
   BUYING_CAP_PERCENT,
@@ -1130,6 +1132,12 @@ assert.deepEqual(
   comps(generateCommission({ ...base, buyerPersonId: null, soldByType: "MEMBER", soldByPersonId: "seller", terms: T("3", "1") })),
   ["DIRECT|SELLING_MEMBER|seller|3|25|DIRECT/THIRD_PARTY/V2/3%@25"]
 );
+// Ticked with no rate (owner, 3 Dec 2026): the line is made with no %, its amount set by MD.
+assert.deepEqual(
+  comps(generateCommission({ ...base, buyerPersonId: null, soldByType: "MEMBER", soldByPersonId: "seller", terms: { ...T(null, null), directEnabled: true } })),
+  ["DIRECT|SELLING_MEMBER|seller|null|25|DIRECT/THIRD_PARTY/V2/MD@25"]
+);
+assert.deepEqual(comps(generateCommission({ ...base, buyerPersonId: null, soldByType: "MEMBER", soldByPersonId: "seller", terms: T(null, "1") })), [], "null without the flag is Disabled");
 assert.deepEqual(
   comps(generateCommission({ ...base, buyerPersonId: null, buyerHasPriorPurchase: true, soldByType: "THREE_PERCENT_CLUB", soldByPersonId: null, terms: T("3", "1") })),
   [],
@@ -1249,6 +1257,17 @@ const termsIn = (o: Partial<CommissionTermsInput>): CommissionTermsInput => ({
   ...o,
 });
 assert.ok(validateCommissionTerms(termsIn({})).ok);
+// Owner, 3 Dec 2026: ticked with no rate is set in the Payment Worksheet — only while it is on.
+assert.equal(validateCommissionTerms(termsIn({ directPercent: null })).ok, false, "no rate without the worksheet");
+assert.ok(validateCommissionTerms(termsIn({ directPercent: null }), { blankRateAllowed: true }).ok, "ticked, set in worksheet");
+assert.ok(validateCommissionTerms(termsIn({ directPercent: "  " }), { blankRateAllowed: true }).ok, "blank = no rate");
+assert.ok(validateCommissionTerms(termsIn({ directPercent: null, loyaltyPercent: "3" }), { blankRateAllowed: true }).ok, "no exception when Direct has no rate");
+assert.equal(validateCommissionTerms(termsIn({ directPercent: "0" }), { blankRateAllowed: true }).ok, false, "still never 0%");
+assert.equal(commissionRateLabel(null), "Set by MD");
+assert.equal(commissionRateLabel("3"), "3.00%");
+assert.ok(samePercent(null, null));
+assert.ok(!samePercent("3", null));
+assert.ok(samePercent("3", "3.0000"));
 assert.ok(validateCommissionTerms(termsIn({ directPercent: "5", loyaltyPercent: "3", loyaltyExceptionReason: null })).ok);
 assert.equal(validateCommissionTerms(termsIn({ directPercent: "5.01" })).ok, false);
 assert.equal(validateCommissionTerms(termsIn({ loyaltyPercent: "3.01", loyaltyExceptionReason: "x" })).ok, false);

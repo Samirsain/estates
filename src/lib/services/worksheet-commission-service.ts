@@ -23,8 +23,8 @@ export type WorksheetCommission = {
   /** Member ID for Direct, Customer ID for Loyalty (the other one when that is missing). */
   beneficiaryRef: string | null;
   beneficiaryRole: BeneficiaryRole;
-  /** The booking's frozen rate from the Project's commission settings ("1" = 1%); the worksheet's default CM (owner, 2 Dec 2026). */
-  percent: string;
+  /** The booking's frozen rate from the Project's commission settings ("1" = 1%); the worksheet's default CM (owner, 2 Dec 2026). Null: no rate — the MD sets the CM (3 Dec 2026). */
+  percent: string | null;
   milestonePercent: string;
   eligibility: EligibilityState;
   holdReason: CommissionHoldReason | null;
@@ -96,7 +96,7 @@ export async function listProjectCommission(projectId: string): Promise<Workshee
         ? r.beneficiaryPerson.memberProfile?.memberId ?? r.beneficiaryPerson.customerProfile?.customerId ?? null
         : r.beneficiaryPerson.customerProfile?.customerId ?? r.beneficiaryPerson.memberProfile?.memberId ?? null,
       beneficiaryRole: r.beneficiaryRole,
-      percent: r.percent.toString(),
+      percent: r.percent?.toString() ?? null,
       milestonePercent: r.milestonePercent.toFixed(0),
       eligibility: r.eligibility,
       holdReason: r.holdReason,
