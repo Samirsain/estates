@@ -75,10 +75,11 @@ const STATUS: Record<CommissionVersionView["status"], { label: string; variant: 
 
 const newKey = () => `cset-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
-const direct = (v: CommissionVersionView) =>
-  v.directEnabled && v.directPercent ? `${rateLabel(v.directPercent)}%` : "Disabled";
-const loyalty = (v: CommissionVersionView) =>
-  v.loyaltyEnabled && v.loyaltyPercent ? `${rateLabel(v.loyaltyPercent)}%` : "Disabled";
+// Ticked with no rate reads "On · set in worksheet" (owner, 3 Dec 2026).
+const rateOrWorksheet = (enabled: boolean, percent: string | null) =>
+  !enabled ? "Disabled" : percent ? `${rateLabel(percent)}%` : "On · set in worksheet";
+const direct = (v: CommissionVersionView) => rateOrWorksheet(v.directEnabled, v.directPercent);
+const loyalty = (v: CommissionVersionView) => rateOrWorksheet(v.loyaltyEnabled, v.loyaltyPercent);
 
 /** The Rewards rule in the words the Member profile uses. */
 // Owner 3 Nov — "3 sales (2+1)": the target, then minimum Own plus maximum
@@ -96,11 +97,14 @@ export default function CommissionSettings({
   role,
   versions,
   plots,
+  blankRateAllowed = false,
 }: {
   projectId: string;
   role: string;
   versions: CommissionVersionView[];
   plots: PlotOption[];
+  /** The Payment Worksheet is on: a ticked rate may be left empty (owner, 3 Dec 2026). */
+  blankRateAllowed?: boolean;
 }) {
   const router = useRouter();
   const [busy, setBusy] = React.useState(false);
@@ -180,6 +184,7 @@ export default function CommissionSettings({
         <VersionForm
           busy={busy}
           plots={plots}
+          blankRateAllowed={blankRateAllowed}
           // The version being replaced is the one to start from: prefilled
           // from Active, a save threw away the waiting version's values.
           start={open ?? active}
@@ -202,7 +207,8 @@ export default function CommissionSettings({
 export function useCommercialRewardsDraft(
   start: CommissionVersionView | null,
   plots: PlotOption[],
-  defaultReason?: string
+  defaultReason?: string,
+  blankRateAllowed = false
 ) {
   const t = start?.trip ?? null;
   const [tripEnabled, setTripEnabled] = React.useState(t !== null);
@@ -245,7 +251,7 @@ export function useCommercialRewardsDraft(
   };
   const showException = needsLoyaltyException(terms);
   // The rates only; the exception's written reason is the Reason, checked below.
-  const check = validateCommissionTerms({ ...terms, loyaltyExceptionReason: "Reason" });
+  const check = validateCommissionTerms({ ...terms, loyaltyExceptionReason: "Reason" }, { blankRateAllowed });
   const whole = (x: string) => (/^\d+$/.test(x.trim()) ? Number(x) : NaN);
   const tripProblem = !tripEnabled
     ? null
@@ -311,6 +317,7 @@ export function useCommercialRewardsDraft(
           value={directPercent}
           onEnabled={setDirectEnabled}
           onValue={setDirectPercent}
+          blankRateAllowed={blankRateAllowed}
         />
         <RateField
           label="Loyalty Points"
@@ -319,6 +326,7 @@ export function useCommercialRewardsDraft(
           value={loyaltyPercent}
           onEnabled={setLoyaltyEnabled}
           onValue={setLoyaltyPercent}
+          blankRateAllowed={blankRateAllowed}
         />
         <div className="space-y-1">
           <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
@@ -329,14 +337,16 @@ export function useCommercialRewardsDraft(
             />
             Royalty points per purchase
           </label>
-          <Input
-            aria-label="Royalty points per purchase"
-            inputMode="numeric"
-            disabled={!royaltyEnabled}
-            placeholder={royaltyEnabled ? "e.g. 10" : "Disabled"}
-            value={royaltyEnabled ? royaltyTokens : ""}
-            onChange={(e) => setRoyaltyTokens(e.target.value)}
-          />
+          {/* The box shows only when ticked (owner, 3 Dec 2026). */}
+          {royaltyEnabled && (
+            <Input
+              aria-label="Royalty points per purchase"
+              inputMode="numeric"
+              placeholder="e.g. 10"
+              value={royaltyTokens}
+              onChange={(e) => setRoyaltyTokens(e.target.value)}
+            />
+          )}
         </div>
       </div>
 
@@ -399,6 +409,7 @@ function VersionForm({
   replacing,
   busy,
   plots,
+  blankRateAllowed,
   onClose,
   onSubmit,
 }: {
@@ -407,10 +418,11 @@ function VersionForm({
   replacing: number | null;
   busy: boolean;
   plots: PlotOption[];
+  blankRateAllowed: boolean;
   onClose: () => void;
   onSubmit: (input: CommissionDraftInput) => void;
 }) {
-  const draft = useCommercialRewardsDraft(start, plots);
+  const draft = useCommercialRewardsDraft(start, plots, undefined, blankRateAllowed);
   // The problem shows once Save is pressed, not while the form is being filled.
   const [tried, setTried] = React.useState(false);
   return (
@@ -443,6 +455,7 @@ function RateField({
   value,
   onEnabled,
   onValue,
+  blankRateAllowed,
 }: {
   label: string;
   max: string;
@@ -450,6 +463,7 @@ function RateField({
   value: string;
   onEnabled: (v: boolean) => void;
   onValue: (v: string) => void;
+  blankRateAllowed: boolean;
 }) {
   return (
     <div className="space-y-1">
@@ -457,14 +471,16 @@ function RateField({
         <input type="checkbox" checked={enabled} onChange={(e) => onEnabled(e.target.checked)} />
         {label} % (max {max}%)
       </label>
-      <Input
-        aria-label={`${label} %`}
-        inputMode="decimal"
-        disabled={!enabled}
-        value={enabled ? value : ""}
-        placeholder={enabled ? "" : "Disabled"}
-        onChange={(e) => onValue(e.target.value)}
-      />
+      {/* The box shows only when ticked; empty means the MD sets it in the worksheet (owner, 3 Dec 2026). */}
+      {enabled && (
+        <Input
+          aria-label={`${label} %`}
+          inputMode="decimal"
+          value={value}
+          placeholder={blankRateAllowed ? "Set in Payment Worksheet" : ""}
+          onChange={(e) => onValue(e.target.value)}
+        />
+      )}
     </div>
   );
 }

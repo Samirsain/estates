@@ -28,6 +28,7 @@ import {
   saveCommissionPayout,
 } from "@/lib/services/worksheet-commission-service";
 import { runReport } from "@/lib/services/report-service";
+import { createCommissionVersion } from "@/lib/services/commission-settings-service";
 
 assertCheckDatabase();
 if (!/@(127\.0\.0\.1|localhost)[:/]/.test(process.env.DATABASE_URL ?? "")) throw new Error("Local trial database only.");
@@ -484,8 +485,28 @@ async function main() {
   assert.ok(await db.auditEvent.findFirst({ where: { entityId: first.requestId, action: "PAYMENT_CLAIM_APPROVED" } }));
   assert.ok(await db.auditEvent.findFirst({ where: { entityId: second.requestId, action: "PAYMENT_CLAIM_REJECTED" } }));
 
+  // --- Commission ticked with no rate (owner, 3 Dec 2026): the line carries no %, the MD prices it
+  const nr = await db.project.create({ data: { projectCode: `${TAG}-NR`, name: `${TAG} No Rate`, type: "RESIDENTIAL", status: "ACTIVE" } });
+  const nrVersion = await createCommissionVersion({
+    ...md, idempotencyKey: key(), projectId: nr.id,
+    directEnabled: true, directPercent: null, loyaltyEnabled: false, loyaltyPercent: null, loyaltyExceptionReason: null,
+    reason: "check: set in worksheet", royaltyTokensPerAward: null,
+  });
+  assert.equal(nrVersion.status, "ACTIVE");
+  const nrBooking = await makeBooking(nr.id, member.personId, 95);
+  const nrLine = (await booking(nrBooking)).commissions.find((c) => c.type === "DIRECT")!;
+  assert.equal(nrLine.percent, null, "a ticked Commission with no rate makes a line with no %");
+  assert.match(nrLine.ruleVersion, /MD@25$/);
+  const nrRow = (await listProjectCommission(nr.id)).find((r) => r.recordId === nrLine.id)!;
+  assert.equal(nrRow.percent, null);
+  assert.equal(nrRow.amount, null);
+  await assert.rejects(
+    payWorksheetCommission({ ...md, idempotencyKey: key(), recordId: nrLine.id, amount: "10,000", paidOn: new Date(), reference: ref(), early: true, reason: "x" }),
+    /Set the commission amount first/
+  );
+
   await purgeCheckData(db, TAG);
-  await db.project.deleteMany({ where: { projectCode: `${TAG}-P` } });
+  await db.project.deleteMany({ where: { projectCode: { in: [`${TAG}-P`, `${TAG}-NR`] } } });
   console.log("payment-trial.check: claims, MD-only approval, thresholds, replay, staleness, races, rejection, crossing, ceiling, corrections, 8-place precision, late follow-up, full reversal, Change Plot opening balance, worksheet commission and schema checks pass.");
 }
 

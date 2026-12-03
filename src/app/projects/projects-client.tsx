@@ -119,12 +119,15 @@ export default function ProjectsClient({
   staffAccountId,
   canSetup,
   rows,
+  blankRateAllowed = false,
 }: {
   role: StaffRole;
   actorName: string;
   staffAccountId: string;
   canSetup: boolean;
   rows: ProjectRowView[];
+  /** The Payment Worksheet is on: a ticked rate may be left empty (owner, 3 Dec 2026). */
+  blankRateAllowed?: boolean;
 }) {
   const router = useRouter();
   const [creating, setCreating] = React.useState(false);
@@ -299,6 +302,7 @@ export default function ProjectsClient({
         <ProjectDialog
           busy={busy}
           canPrepareCommission={role === "MD"}
+          blankRateAllowed={blankRateAllowed}
           onClose={() => setCreating(false)}
           onSubmit={(input) => run(() => createProjectAction(input, newKey()))}
         />
@@ -736,12 +740,14 @@ function readProjectFields(f: FormData): ProjectFields {
 function ProjectDialog({
   busy,
   canPrepareCommission,
+  blankRateAllowed,
   onClose,
   onSubmit,
 }: {
   busy: boolean;
   /** v2.1 §14 — only Admin prepares commission settings; MD approves them. */
   canPrepareCommission: boolean;
+  blankRateAllowed: boolean;
   onClose: () => void;
   onSubmit: (input: Parameters<typeof createProjectAction>[0]) => void;
 }) {
@@ -749,7 +755,7 @@ function ProjectDialog({
   // Rewards settings, the same fields a later version uses. Saved as version 1,
   // approved by the MD creating it. Owner 2 Nov — no "Rewards settings"
   // toggle: the settings are always open and always saved with the Project.
-  const draft = useCommercialRewardsDraft(null, [], "Initial Project settings");
+  const draft = useCommercialRewardsDraft(null, [], "Initial Project settings", blankRateAllowed);
   const commissionProblem = canPrepareCommission ? draft.problem : null;
   // The problem shows once Create is pressed, not while the form is being filled.
   const [tried, setTried] = React.useState(false);

@@ -14,6 +14,7 @@ import {
   validateCommissionTerms,
   type CommissionTermsInput,
 } from "@/lib/domain/commission";
+import { paymentTrialEnabled } from "@/lib/domain/payment-percent";
 import { validateTokenQuantity } from "@/lib/domain/tokens";
 import { validateTripSettings, type TripSettingsInput } from "@/lib/domain/trip";
 import { blocked, lockKey, runCommand, type Tx } from "./command";
@@ -73,9 +74,10 @@ type Actor = { idempotencyKey: string; actorRef: string; actorRole: string };
 
 const termsData = (t: CommissionVersionInput) => ({
   directEnabled: t.directEnabled,
-  directPercent: t.directEnabled ? t.directPercent!.trim() : null,
+  // Ticked with an empty box saves no rate: set by MD in the worksheet (owner, 3 Dec 2026).
+  directPercent: t.directEnabled ? t.directPercent?.trim() || null : null,
   loyaltyEnabled: t.loyaltyEnabled,
-  loyaltyPercent: t.loyaltyEnabled ? t.loyaltyPercent!.trim() : null,
+  loyaltyPercent: t.loyaltyEnabled ? t.loyaltyPercent?.trim() || null : null,
   loyaltyExceptionReason: t.loyaltyExceptionReason?.trim() || null,
   reason: t.reason.trim(),
   effectiveFrom: t.effectiveFrom ?? null,
@@ -90,7 +92,7 @@ const termsData = (t: CommissionVersionInput) => ({
 export function checkPreparable(actorRole: string, input: CommissionVersionInput) {
   if (actorRole !== "MD") blocked("Only MD creates commission settings.");
   if (!input.reason.trim()) blocked("A compulsory reason is required for a commission settings version.");
-  const valid = validateCommissionTerms(input);
+  const valid = validateCommissionTerms(input, { blankRateAllowed: paymentTrialEnabled() });
   if (!valid.ok) blocked(valid.reason);
   if (input.royaltyTokensPerAward !== null) {
     const tokens = validateTokenQuantity("Royalty points per purchase", input.royaltyTokensPerAward);
