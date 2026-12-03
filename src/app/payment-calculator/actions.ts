@@ -22,6 +22,8 @@ import {
   payWorksheetCommission,
   removeWorksheetCommission,
   saveCommissionPayout,
+  startableCommissionBookings,
+  startWorksheetCommission,
   type WorksheetCommission,
 } from "@/lib/services/worksheet-commission-service";
 
@@ -153,6 +155,24 @@ export type CalculatorBookingView = NonNullable<Awaited<ReturnType<typeof bookin
 export async function loadProjectCommissionAction(projectId: string): Promise<WorksheetCommission[]> {
   await mdOnly();
   return typeof projectId === "string" ? listProjectCommission(projectId) : [];
+}
+
+/** Owner 3 Dec 2026 (A) — booked Plots with no sale line whose CM the worksheet can start. */
+export async function loadStartableCommissionAction(projectId: string): Promise<string[]> {
+  await mdOnly();
+  return typeof projectId === "string" ? startableCommissionBookings(projectId) : [];
+}
+
+/** Owner 3 Dec 2026 (A) — the MD's first CM for such a Booking re-freezes it and saves the CM. */
+export async function startCommissionAction(bookingId: string, amount: string): Promise<CalculatorResult> {
+  try {
+    const actor = await mdOnly();
+    if (typeof bookingId !== "string" || typeof amount !== "string") return { ok: false, error: "Check the commission amount." };
+    await startWorksheetCommission({ actorRef: actor.staffAccountId, actorRole: actor.role, bookingId, amount });
+    return { ok: true, message: "Commission saved." };
+  } catch (error) {
+    return { ok: false, error: actionErrorText(error) };
+  }
 }
 
 export async function saveCommissionPayoutAction(recordId: string, amount: string): Promise<CalculatorResult> {

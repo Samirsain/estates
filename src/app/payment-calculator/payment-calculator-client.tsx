@@ -31,10 +31,12 @@ import {
   approveVerifiedPaymentAction,
   loadCalculatorBookingsAction,
   loadProjectCommissionAction,
+  loadStartableCommissionAction,
   payCommissionAction,
   removeCommissionAction,
   reversePaymentAction,
   saveCommissionPayoutAction,
+  startCommissionAction,
   savePlotTokensAction,
   type CalculatorBookingView,
 } from "./actions";
@@ -103,6 +105,8 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
   const [cmBar, setCmBar] = React.useState("");
   // Worksheet commission (owner, 30 Nov 2026): one rupee total per line, paid once.
   const [commission, setCommission] = React.useState<WorksheetCommission[]>([]);
+  // Owner 3 Dec 2026 (A): booked Plots with no sale line whose CM can be started here.
+  const [startable, setStartable] = React.useState<string[]>([]);
   const [payouts, setPayouts] = React.useState<Record<string, Payout>>({});
   const payKeys = React.useRef(new Map<string, { payload: string; key: string }>());
   const [drafts, setDrafts] = React.useState(() => initialBooking ? [emptyReceipt(1, initialBooking.projectId, initialBooking.id)] : []);
@@ -159,7 +163,7 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
 
   React.useEffect(() => {
     function clear() {
-      setViews({}); setDrafts([]); setNotice(""); setSf(""); setSetups({}); setCommission([]); setPayouts({});
+      setViews({}); setDrafts([]); setNotice(""); setSf(""); setSetups({}); setCommission([]); setStartable([]); setPayouts({});
       payKeys.current.clear();
       loads.current.clear(); keys.current.clear();
     }
@@ -204,7 +208,12 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
     setNotice("");
   }
   async function loadCommission(project: string) {
-    setCommission(await loadProjectCommissionAction(project).catch(() => []));
+    const [lines, open] = await Promise.all([
+      loadProjectCommissionAction(project).catch(() => []),
+      loadStartableCommissionAction(project).catch(() => []),
+    ]);
+    setCommission(lines);
+    setStartable(open);
   }
   function payoutOf(c: WorksheetCommission): Payout {
     return payouts[c.recordId] ?? { ...emptyPayout(), amount: c.amount ? formatRupeeTyping(c.amount) : "" };
@@ -317,6 +326,8 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
   // commission, so a removed one can be set again here (owner, 2 Dec 2026).
   const commissionLineOf = (bookingId: string) => commission.find((c) => c.bookingId === bookingId && (c.payment === "NOT_PAID" || c.payment === "CANCELLED"));
   const removedLine = (bookingId: string) => commissionLineOf(bookingId)?.payment === "CANCELLED";
+  /** A CM box shows for a line, or for a booked Plot whose commission can start here. */
+  const takesCm = (bookingId: string) => Boolean(commissionLineOf(bookingId)) || startable.includes(bookingId);
   function setupOf(bookingId: string) {
     const line = commissionLineOf(bookingId);
     return setups[bookingId] ?? emptySetup();
@@ -336,7 +347,7 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
   /** A row with the CM % applied: the CM box shows rupees, that % of the row's Amt (owner, 2 Dec 2026). */
   function withCm(row: ReturnType<typeof emptySetup>, bookingId: string, total: string, percent: string) {
     // A removed commission is never brought back by a fill: only a CM typed in its own row does that.
-    if (!percent || !commissionLineOf(bookingId) || removedLine(bookingId)) return row;
+    if (!percent || !takesCm(bookingId) || removedLine(bookingId)) return row;
     return { ...row, cm: cmFromPercent(total, percent) ?? "" };
   }
   /** One % for every row's CM; each row shows the rupees. Empty goes back to each row's default. */
@@ -345,7 +356,7 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
     setSetups((all) => {
       const out = { ...all };
       for (const b of newPlots) {
-        if (!commissionLineOf(b.id) || removedLine(b.id)) continue;
+        if (!takesCm(b.id) || removedLine(b.id)) continue;
         const row = all[b.id] ?? emptySetup();
         out[b.id] = next === "" ? { ...row, message: "", cm: null } : { ...withCm(row, b.id, row.total, next), message: "" };
       }
@@ -372,8 +383,10 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
         const line = commissionLineOf(booking.id);
         // CM 0 removes an unpaid commission; any other CM sets it (and brings back a removed one).
         const zero = cm.trim() !== "" && Number(cm.replace(/,/g, "")) === 0;
-        const saved = !line || !cm.trim()
+        const saved = !cm.trim()
           ? null
+          : !line
+            ? !zero && startable.includes(booking.id) ? await startCommissionAction(booking.id, cm) : null
           : zero
             ? line.payment === "NOT_PAID" ? await removeCommissionAction(line.recordId) : null
             : await saveCommissionPayoutAction(line.recordId, cm);
@@ -514,7 +527,7 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
                         editSetup(plot.id, cmPercent && cmBar ? { total, cm: withCm(setup, plot.id, total, cmBar).cm } : { total });
                       }} />
                   </td>
-                  <td className={CELL}>{line ? <div className="relative">
+                  <td className={CELL}>{line || takesCm(plot.id) ? <div className="relative">
                     <Input aria-label={`CM (commission) for plot ${plot.plot}`} className={FIELD} inputMode="decimal"
                       autoComplete="off" placeholder={removed ? "Removed" : "Not set"} disabled={busy} value={cm}
                       onChange={(e) => editSetup(plot.id, { cm: formatRupeeTyping(e.target.value) })} />
