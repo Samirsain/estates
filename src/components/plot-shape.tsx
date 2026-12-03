@@ -2,11 +2,12 @@
 // the CRM Plot page and the Public Portal's Plot sheet (owner, 23 Nov 2026), so
 // a buyer sees the same drawing staff do.
 
+import { primaryRoadSide } from "@/lib/domain/plot-sketch";
 import { formatDimension, formatQuantity } from "@/lib/tasks";
 
 export const SIDES = ["NORTH", "EAST", "SOUTH", "WEST"] as const;
 export type Side = (typeof SIDES)[number];
-export type PlotSides = Partial<Record<Side, { label: string; road: boolean }>>;
+export type PlotSides = Partial<Record<Side, { label: string; road: boolean; roadFt?: number }>>;
 
 export const BOUNDARY_KIND_LABEL: Record<string, string> = {
   ROAD: "Road",
@@ -40,7 +41,11 @@ export function plotSides(
         : b.reference
           ? `${kind} · ${b.reference}`
           : kind;
-    sides[b.side as Side] = { label, road: b.kind === "ROAD" };
+    sides[b.side as Side] = {
+      label,
+      road: b.kind === "ROAD",
+      ...(b.kind === "ROAD" && b.roadWidthFt ? { roadFt: Number(b.roadWidthFt.toString()) } : {}),
+    };
   }
   return sides;
 }
@@ -67,9 +72,13 @@ export function PlotShape({
   sides: PlotSides;
   narrow?: boolean;
 }) {
-  const w = Number(widthFt);
-  const l = Number(lengthFt);
-  if (!(w > 0) || !(l > 0)) return null;
+  if (!(Number(widthFt) > 0) || !(Number(lengthFt) > 0)) return null;
+  // Width is the side on the Primary Road (owner, 3 Dec 2026): with that Road on East or West
+  // the Plot is drawn turned — Width down the East and West edges, Length across.
+  const turned = ["EAST", "WEST"].includes(primaryRoadSide(sides) ?? "");
+  const [acrossFt, downFt] = turned ? [lengthFt, widthFt] : [widthFt, lengthFt];
+  const w = Number(acrossFt);
+  const l = Number(downFt);
 
   // East and West labels sit beside the shape, where the margin is all the room
   // they have. A long one ("Park / Playground · Central Park P-1") breaks at its
@@ -155,14 +164,14 @@ export function PlotShape({
         >
           {plotNumber}
         </text>
-        {/* Width along the north and south edges, length along east and west,
-            just inside the lines they measure. */}
+        {/* Each edge's measure just inside it: Width along north and south and
+            Length along east and west, or the other way round when turned. */}
         {(
           [
-            [cx, y + 14, 0, widthFt],
-            [cx, y2 - 14, 0, widthFt],
-            [x + 14, cy, -90, lengthFt],
-            [x2 - 14, cy, 90, lengthFt],
+            [cx, y + 14, 0, acrossFt],
+            [cx, y2 - 14, 0, acrossFt],
+            [x + 14, cy, -90, downFt],
+            [x2 - 14, cy, 90, downFt],
           ] as const
         ).map(([tx, ty, rotate, ft], i) => (
           <text
