@@ -218,11 +218,12 @@ export function useCommercialRewardsDraft(
   const [excluded, setExcluded] = React.useState<string[]>(t?.excludedPlotIds ?? []);
   const [directEnabled, setDirectEnabled] = React.useState(start?.directEnabled ?? true);
   const [directPercent, setDirectPercent] = React.useState(
-    start?.directPercent ? rateLabel(start.directPercent) : "3"
+    // Ticked with no rate stays empty (set in worksheet); a fresh form offers 3.
+    start?.directPercent ? rateLabel(start.directPercent) : start?.directEnabled ? "" : "3"
   );
   const [loyaltyEnabled, setLoyaltyEnabled] = React.useState(start?.loyaltyEnabled ?? true);
   const [loyaltyPercent, setLoyaltyPercent] = React.useState(
-    start?.loyaltyPercent ? rateLabel(start.loyaltyPercent) : "1"
+    start?.loyaltyPercent ? rateLabel(start.loyaltyPercent) : start?.loyaltyEnabled ? "" : "1"
   );
   const [royaltyTokens, setRoyaltyTokens] = React.useState(String(start?.royaltyTokensPerAward ?? ""));
   // Owner 2 Nov — Royalty has its own checkbox like the two rates; off saves
@@ -306,10 +307,10 @@ export function useCommercialRewardsDraft(
   };
 
   // The three rates on one row, then Rewards as its own group under a rule.
-  // Rows align on the inputs, so a label that wraps never shifts its box.
+  // Aligned at the top (owner, 3 Dec 2026): a box shows only when ticked, so the labels keep one line.
   const fields = (
     <div className="space-y-3">
-      <div className="grid items-end gap-3 sm:grid-cols-3">
+      <div className="grid items-start gap-3 sm:grid-cols-3">
         <RateField
           label="Commission"
           max={DIRECT_MAX_PERCENT}
