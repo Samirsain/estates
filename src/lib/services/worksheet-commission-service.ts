@@ -8,7 +8,8 @@ import { db } from "@/lib/db";
 import { MONETARY_TEXT_REFUSAL, monetaryText, parseRupees, saleCommissionPrivate } from "@/lib/domain/payment-percent";
 import { decryptSensitive, encryptSensitive } from "@/lib/security/identity";
 import { blocked, type Tx } from "./command";
-import { BEFORE_RECOVERY_PURPOSE, COMMISSION_PAYMENT_PURPOSE, markCommissionPaid, PAID_EARLY_PURPOSE, reassessCommission } from "./commission-service";
+import { BEFORE_RECOVERY_PURPOSE, COMMISSION_PAYMENT_PURPOSE, generateForBooking, markCommissionPaid, PAID_EARLY_PURPOSE, reassessCommission } from "./commission-service";
+import { activateDueVersions } from "./commission-settings-service";
 import { closeTasksFor } from "./task-service";
 
 export type WorksheetCommission = {
@@ -108,11 +109,30 @@ export async function listProjectCommission(projectId: string): Promise<Workshee
     .sort((a, b) => a.plot.localeCompare(b.plot, undefined, { numeric: true }) || (a.type === b.type ? 0 : a.type === "DIRECT" ? -1 : 1));
 }
 
+/** "50,000.5" → "50000.50", or a refusal. */
+function amountText(input: string): string {
+  const parsed = parseRupees(input);
+  if ("error" in parsed) blocked(parsed.error);
+  return `${parsed.paise / 100n}.${String(parsed.paise % 100n).padStart(2, "0")}`;
+}
+
+/** The encrypted rupees for one slot, with its event and audit row (no amount in either). */
+async function writePayout(tx: Tx, actor: { actorRef: string; actorRole: string }, recordId: string, slot: { bookingId: string; type: "DIRECT" | "LOYALTY" | "BUYING"; beneficiaryRole: BeneficiaryRole }, amount: string) {
+  const payoutCipher = encryptSensitive(amount);
+  await tx.commissionPayoutBasis.upsert({
+    where: { bookingId_type_beneficiaryRole: slot },
+    create: { ...slot, payoutCipher, setByRef: actor.actorRef },
+    update: { payoutCipher, setByRef: actor.actorRef, setAt: new Date() },
+  });
+  await tx.commissionEvent.create({ data: { recordId, actorRef: actor.actorRef, action: "COMMISSION_PAYOUT_SET" } });
+  await tx.auditEvent.create({
+    data: { actorRef: actor.actorRef, actorRole: actor.actorRole, entity: "CommissionRecord", entityId: recordId, action: "COMMISSION_PAYOUT_SET" },
+  });
+}
+
 export async function saveCommissionPayout(args: { actorRef: string; actorRole: string; recordId: string; amount: string }): Promise<{ amount: string }> {
   mdOnly(args.actorRole);
-  const parsed = parseRupees(args.amount);
-  if ("error" in parsed) blocked(parsed.error);
-  const amount = `${parsed.paise / 100n}.${String(parsed.paise % 100n).padStart(2, "0")}`;
+  const amount = amountText(args.amount);
 
   return db.$transaction(async (tx) => {
     // The same row lock markCommissionPaid takes, so an amount never changes mid-payment.
@@ -132,17 +152,73 @@ export async function saveCommissionPayout(args: { actorRef: string; actorRole: 
       });
       await reassessCommission(tx, slot.bookingId, args.actorRef);
     }
-    const payoutCipher = encryptSensitive(amount);
-    await tx.commissionPayoutBasis.upsert({
-      where: { bookingId_type_beneficiaryRole: slot },
-      create: { ...slot, payoutCipher, setByRef: args.actorRef },
-      update: { payoutCipher, setByRef: args.actorRef, setAt: new Date() },
-    });
-    await tx.commissionEvent.create({ data: { recordId: record.id, actorRef: args.actorRef, action: "COMMISSION_PAYOUT_SET" } });
-    await tx.auditEvent.create({
-      data: { actorRef: args.actorRef, actorRole: args.actorRole, entity: "CommissionRecord", entityId: record.id, action: "COMMISSION_PAYOUT_SET" },
-    });
+    await writePayout(tx, args, record.id, slot, amount);
     return { amount };
+  });
+}
+
+/* ---------------------------------------------------------------------------------------
+ * Earlier Bookings (owner, 3 Dec 2026, choice A): a Booking frozen while the Project's
+ * commission was off has no line, so its CM showed "—". Once the Project's Active version has
+ * Commission or Loyalty on, the MD's first CM for it re-freezes it to that version, generates its
+ * lines as at approval and saves the CM — breaking the v2.1 §16 freeze for these Bookings only.
+ * ------------------------------------------------------------------------------------- */
+
+const LIVE_SALE = ["BOOKED", "PAYMENT_COMPLETED", "DELIVERED"] as const;
+const NO_SALE_LINE = { none: { isCurrent: true, type: { in: ["DIRECT", "LOYALTY"] as ("DIRECT" | "LOYALTY")[] } } };
+
+async function activeTermsOn(tx: Tx, projectId: string) {
+  await activateDueVersions(tx, projectId);
+  const active = await tx.projectCommissionVersion.findFirst({ where: { projectId, status: "ACTIVE" } });
+  return active && (active.directEnabled || active.loyaltyEnabled) ? active : null;
+}
+
+/** Booked Plots of a Project whose CM the worksheet can start: no sale line, Project commission on. */
+export async function startableCommissionBookings(projectId: string): Promise<string[]> {
+  if (!(await activeTermsOn(db, projectId))) return [];
+  const bookings = await db.booking.findMany({
+    where: { projectId, status: { in: [...LIVE_SALE] }, commissions: NO_SALE_LINE },
+    select: { id: true },
+    orderBy: { createdAt: "asc" },
+  });
+  return bookings.map((b) => b.id);
+}
+
+export async function startWorksheetCommission(args: { actorRef: string; actorRole: string; bookingId: string; amount: string }): Promise<{ recordId: string }> {
+  mdOnly(args.actorRole);
+  const amount = amountText(args.amount);
+  if (Number(amount) === 0) blocked("Type the commission amount.");
+  return db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Booking" WHERE id = ${args.bookingId} FOR UPDATE`;
+    const booking = await tx.booking.findUnique({ where: { id: args.bookingId }, select: { id: true, projectId: true, status: true, commissionVersionId: true } });
+    if (!booking || !(LIVE_SALE as readonly string[]).includes(booking.status)) blocked("Commission starts only on a booked Plot.");
+    const lines = await tx.commissionRecord.count({ where: { bookingId: booking.id, isCurrent: true, type: { in: ["DIRECT", "LOYALTY"] } } });
+    if (lines > 0) blocked("This Booking already has its commission. Set it on its CM line.");
+    const active = await activeTermsOn(tx, booking.projectId);
+    if (!active) blocked("This Project's commission is off. Turn it on in the Project first.");
+    if (booking.commissionVersionId !== active.id) {
+      await tx.booking.update({ where: { id: booking.id }, data: { commissionVersionId: active.id } });
+      const before = booking.commissionVersionId
+        ? await tx.projectCommissionVersion.findUnique({ where: { id: booking.commissionVersionId }, select: { version: true } })
+        : null;
+      await tx.auditEvent.create({
+        data: {
+          actorRef: args.actorRef, actorRole: args.actorRole, entity: "Booking", entityId: booking.id, action: "COMMISSION_TERMS_REFROZEN",
+          beforeMasked: { version: before?.version ?? null }, afterMasked: { version: active.version },
+          reason: "Commission started from the payment worksheet (owner, 3 Dec 2026).",
+        },
+      });
+    }
+    await generateForBooking(tx, booking.id, args.actorRef);
+    await reassessCommission(tx, booking.id, args.actorRef);
+    const created = await tx.commissionRecord.findMany({
+      where: { bookingId: booking.id, isCurrent: true, type: { in: ["DIRECT", "LOYALTY"] } },
+      orderBy: { type: "asc" },
+    });
+    const line = created.find((c) => c.type === "DIRECT") ?? created[0];
+    if (!line) blocked("No commission applies to this Booking under the Project's current settings.");
+    await writePayout(tx, args, line.id, { bookingId: booking.id, type: line.type, beneficiaryRole: line.beneficiaryRole }, amount);
+    return { recordId: line.id };
   });
 }
 

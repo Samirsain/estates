@@ -79,3 +79,15 @@ ticked-but-empty benefit as "Set by MD" rather than a figure.
 ## Known effects
 - Existing live Projects keep their rates; nothing changes until the MD edits a Project.
 - Turning the worksheet on live changes staff screens as listed under Constraints.
+
+## Addendum (3 Dec, owner picked A): earlier Bookings get commission from the worksheet
+Live SECTOR 7 & 13: BKG0005/7/8/9 froze V1 (Commission Disabled) on 23 Nov; V2 (Commission on, no
+rate) came on 3 Dec, so they have no line and the worksheet showed "—". Owner chose to let the
+worksheet start their commission:
+- A booked Plot (Booking BOOKED / PAYMENT_COMPLETED / DELIVERED) with **no current Direct or Loyalty
+  line**, whose Project's **Active** version has Commission or Loyalty on, shows a CM box in Total amt & CM.
+- When the MD saves a non-zero CM there, one transaction re-freezes that Booking to the Active version
+  (audit `COMMISSION_TERMS_REFROZEN`, before/after version), generates its lines as at approval, and
+  saves the CM on the new line (Direct first). No line generated → refused, nothing changes.
+- Bookings that already have a line are never re-frozen. The old freeze rule (v2.1 §16) is broken
+  only here, by the owner's decision.

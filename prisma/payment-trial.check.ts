@@ -26,6 +26,8 @@ import {
   payWorksheetCommission,
   removeWorksheetCommission,
   saveCommissionPayout,
+  startableCommissionBookings,
+  startWorksheetCommission,
 } from "@/lib/services/worksheet-commission-service";
 import { runReport } from "@/lib/services/report-service";
 import { createCommissionVersion } from "@/lib/services/commission-settings-service";
@@ -505,8 +507,35 @@ async function main() {
     /Set the commission amount first/
   );
 
+  // --- An earlier Booking frozen with Commission off gets it from the worksheet (owner, 3 Dec 2026, A)
+  const old = await db.project.create({ data: { projectCode: `${TAG}-OLD`, name: `${TAG} Old Terms`, type: "RESIDENTIAL", status: "ACTIVE" } });
+  const terms = (directEnabled: boolean, reason: string) => createCommissionVersion({
+    ...md, idempotencyKey: key(), projectId: old.id,
+    directEnabled, directPercent: null, loyaltyEnabled: false, loyaltyPercent: null, loyaltyExceptionReason: null,
+    reason, royaltyTokensPerAward: null,
+  });
+  const v1 = await terms(false, "check: commission off");
+  const oldBooking = await makeBooking(old.id, member.personId, 96);
+  assert.equal((await booking(oldBooking)).commissions.filter((c) => c.type === "DIRECT" || c.type === "LOYALTY").length, 0, "frozen with Commission off: no line");
+  assert.deepEqual(await startableCommissionBookings(old.id), [], "Project commission still off: nothing to start");
+  await assert.rejects(startWorksheetCommission({ ...md, bookingId: oldBooking, amount: "5,000" }), /commission is off/i);
+  const v2 = await terms(true, "check: commission on, set in worksheet");
+  assert.deepEqual(await startableCommissionBookings(old.id), [oldBooking]);
+  await assert.rejects(startWorksheetCommission({ actorRef: CRM, actorRole: "CRM", bookingId: oldBooking, amount: "5,000" }), "MD only");
+  const started = await startWorksheetCommission({ ...md, bookingId: oldBooking, amount: "5,000" });
+  const refrozen = await booking(oldBooking);
+  assert.equal(refrozen.commissionVersionId, v2.versionId, "re-frozen to the Active version");
+  assert.notEqual(refrozen.commissionVersionId, v1.versionId);
+  const startedLine = refrozen.commissions.find((c) => c.id === started.recordId)!;
+  assert.equal(startedLine.type, "DIRECT");
+  assert.equal(startedLine.percent, null);
+  assert.equal((await listProjectCommission(old.id)).find((r) => r.recordId === started.recordId)!.amount, "5000.00");
+  assert.ok(await db.auditEvent.findFirst({ where: { entityId: oldBooking, action: "COMMISSION_TERMS_REFROZEN" } }));
+  assert.deepEqual(await startableCommissionBookings(old.id), [], "a Booking with a line is not startable");
+  await assert.rejects(startWorksheetCommission({ ...md, bookingId: oldBooking, amount: "6,000" }), /already has/i);
+
   await purgeCheckData(db, TAG);
-  await db.project.deleteMany({ where: { projectCode: { in: [`${TAG}-P`, `${TAG}-NR`] } } });
+  await db.project.deleteMany({ where: { projectCode: { in: [`${TAG}-P`, `${TAG}-NR`, `${TAG}-OLD`] } } });
   console.log("payment-trial.check: claims, MD-only approval, thresholds, replay, staleness, races, rejection, crossing, ceiling, corrections, 8-place precision, late follow-up, full reversal, Change Plot opening balance, worksheet commission and schema checks pass.");
 }
 
