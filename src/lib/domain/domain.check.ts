@@ -169,7 +169,7 @@ import {
   validateChangePlot,
 } from "./acquisition.ts";
 import { istDay, formatIst, formatIstDateTime, parseDimension } from "../tasks.ts";
-import { sketchEdges } from "./plot-sketch.ts";
+import { primaryRoadSide, sketchEdges } from "./plot-sketch.ts";
 import { allocate, CREDIT_REASON, creditStatus, validateTripSettings, type AllocatableCredit } from "./trip.ts";
 import { MAX_TOKENS, allocate as allocateTokens, tokenFigures, validateBusinessDay, validateTokenQuantity } from "./tokens.ts";
 import { createsInviteCycle } from "./network.ts";
@@ -3273,6 +3273,13 @@ assert.equal(addDays("", 1), "");
   const odd = sketchEdges({ NORTH: 30, SOUTH: 40, EAST: 50 });
   assert.equal(odd.length, 3, "odd names still draw");
   assert.deepEqual(odd.map(len).sort((a, b) => a - b), [30, 40, 50]);
+  // Width runs along the Primary Road (owner, 3 Dec 2026, P-19): the widest Road; a tie or no
+  // widths goes to a North/South road; no road, none.
+  assert.equal(primaryRoadSide({ WEST: { road: true, roadFt: 30 }, EAST: { road: false } }), "WEST", "P-19");
+  assert.equal(primaryRoadSide({ NORTH: { road: true, roadFt: 30 }, WEST: { road: true, roadFt: 30 } }), "NORTH", "tie → N/S");
+  assert.equal(primaryRoadSide({ NORTH: { road: true, roadFt: 20 }, WEST: { road: true, roadFt: 30 } }), "WEST", "wider wins");
+  assert.equal(primaryRoadSide({ EAST: { road: true } }), "EAST", "no width, only road");
+  assert.equal(primaryRoadSide({ NORTH: { road: false } }), null, "no road");
 }
 
 console.log("domain.check.ts OK");

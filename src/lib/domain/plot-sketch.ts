@@ -84,3 +84,19 @@ function cutCorner(edges: SketchEdge[], corner: PlotCorner, other: number): Sket
     { side: "OTHER", x1: cutA.tip[0], y1: cutA.tip[1], x2: cutB.tip[0], y2: cutB.tip[1] },
   ];
 }
+
+/** What a W × L drawing needs to know of each side: is it a Road, and how wide. */
+export type RoadSides = Partial<Record<"NORTH" | "EAST" | "SOUTH" | "WEST", { road: boolean; roadFt?: number }>>;
+
+/**
+ * The Primary Road (owner, 3 Dec 2026): Width is the side on it. The widest Road wins; a tie,
+ * or Roads with no width typed, go to North/South (the drawing as it always was). No Road, none.
+ */
+export function primaryRoadSide(sides: RoadSides): "NORTH" | "EAST" | "SOUTH" | "WEST" | null {
+  let best: "NORTH" | "EAST" | "SOUTH" | "WEST" | null = null;
+  for (const side of ["NORTH", "SOUTH", "EAST", "WEST"] as const) {
+    const s = sides[side];
+    if (s?.road && (best === null || (s.roadFt ?? 0) > (sides[best]!.roadFt ?? 0))) best = side;
+  }
+  return best;
+}
