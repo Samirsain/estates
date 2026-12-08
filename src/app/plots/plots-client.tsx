@@ -397,24 +397,36 @@ const sizeChange = (value: string, set: (value: string) => void) => (e: React.Ch
   requestAnimationFrame(() => el.setSelectionRange(next.caret, next.caret));
 };
 
-/* Irregular Plot sides (owner, 2 Dec 2026): North, East, South, West, and Other for a fifth. */
+/* Irregular Plot sides (owner, 2 Dec 2026): North, East, South, West, and Other for a fifth;
+   Other 2 for a sixth (owner, 8 Dec 2026) — with Other, a stepped corner. [key, letter in the
+   grid box, name above the dialog box]. */
 const SIDE_BOXES = [
   ["northFt", "N", "North"],
   ["eastFt", "E", "East"],
   ["southFt", "S", "South"],
   ["westFt", "W", "West"],
-  ["otherFt", "Other", "Other"],
+  ["otherFt", "O", "Other"],
+  ["other2Ft", "O2", "Other 2"],
 ] as const;
+/** What each box is, for its tooltip. */
+const SIDE_HELP: Record<(typeof SIDE_BOXES)[number][0], string> = {
+  northFt: "North side",
+  eastFt: "East side",
+  southFt: "South side",
+  westFt: "West side",
+  otherFt: "Other: the slant across the cut corner (N, E, S, W stay full); with Other 2, the step's East-West edge",
+  other2Ft: "Other 2: with Other, the corner is a step — Other 2 is its North-South edge, and N, E, S, W are each edge as it runs",
+};
 /** otherCorner: the corner Other cuts, "" until chosen (owner, 2 Dec 2026). */
 type SideTexts = Record<(typeof SIDE_BOXES)[number][0], string> & { otherCorner: string };
-const NO_SIDES: SideTexts = { northFt: "", eastFt: "", southFt: "", westFt: "", otherFt: "", otherCorner: "" };
+const NO_SIDES: SideTexts = { northFt: "", eastFt: "", southFt: "", westFt: "", otherFt: "", other2Ft: "", otherCorner: "" };
 const anySide = (sides: SideTexts) => SIDE_BOXES.some(([key]) => sides[key].trim() !== "");
 const parsedSides = (sides: SideTexts): PlotSideLengths => ({
   ...Object.fromEntries(SIDE_BOXES.map(([key]) => [key, parseDimension(sides[key]) || undefined])),
   otherCorner: (sides.otherCorner || undefined) as PlotSideLengths["otherCorner"],
 });
 
-/** The five side boxes, typed like Width and Length (40'6"); with Other, which corner it cuts. */
+/** The side boxes, typed like Width and Length (40'6"); with Other, which corner it cuts, and Other 2. */
 function SideBoxes({
   sides,
   onChange,
@@ -443,18 +455,20 @@ function SideBoxes({
     </select>
   );
   const corner = inline && picker ? <span className="w-16 shrink-0">{picker}</span> : picker;
+  // Other 2 (owner, 8 Dec 2026) only means something beside Other, so the grid row shows it then.
+  const shown = SIDE_BOXES.filter(([key]) => key !== "other2Ft" || sides.otherFt.trim() !== "" || sides.other2Ft.trim() !== "");
   if (inline) {
     return (
       <div className="flex min-w-0 items-center gap-1">
-        {SIDE_BOXES.map(([key, short, name]) => (
+        {shown.map(([key, short, name]) => (
           <label key={key} className="relative min-w-0 flex-1">
             <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-1.5 flex items-center text-[10px] font-semibold uppercase text-muted-foreground">
               {short}
             </span>
             <input
-              className={`${className} ${key === "otherFt" ? "pl-9" : "pl-4"}`}
-              aria-label={key === "otherFt" ? "Other: the cut corner's slant" : `${name} side`}
-              title={key === "otherFt" ? "Other: the slant across the cut corner (N, E, S, W stay full)" : `${name} side (full length)`}
+              className={`${className} ${key === "other2Ft" ? "pl-6" : "pl-4"}`}
+              aria-label={key.startsWith("other") ? name : `${name} side`}
+              title={SIDE_HELP[key]}
               value={sides[key]}
               onChange={sizeChange(sides[key], (v) => onChange({ ...sides, [key]: v }))}
             />
@@ -465,18 +479,19 @@ function SideBoxes({
     );
   }
   return (
-    <div className="grid grid-cols-5 gap-1">
+    <div className="grid grid-cols-6 gap-1">
       {/* The corner comes first in the reading order only once Other is typed: it sits under the boxes. */}
       {/* Owner, 2 Dec 2026: each box keeps its side's short name above it, so a filled box still
           says which side it is (the placeholder disappears once typed). */}
       {SIDE_BOXES.map(([key, short, name]) => (
         <label key={key} className="grid min-w-0 gap-0.5">
-          <span aria-hidden="true" className="text-center text-[10px] font-semibold uppercase leading-none text-muted-foreground">{short}</span>
+          <span aria-hidden="true" className="text-center text-[10px] font-semibold uppercase leading-none text-muted-foreground">{key.startsWith("other") ? name : short}</span>
           <input
             className={className}
-            aria-label={key === "otherFt" ? "Other: the cut corner's slant" : `${name} side`}
+            aria-label={key.startsWith("other") ? name : `${name} side`}
             // Owner, 2 Dec 2026 (entry B): N, E, S, W are the full sides; Other is the slant across the cut corner.
-            title={key === "otherFt" ? "Other: the slant across the cut corner (N, E, S, W stay full)" : `${name} side (full length)`}
+            // Owner, 8 Dec 2026: Other + Other 2 make a step instead, and every box is its edge as it runs.
+            title={SIDE_HELP[key]}
             value={sides[key]}
             onChange={sizeChange(sides[key], (v) => onChange({ ...sides, [key]: v }))}
           />
@@ -2349,7 +2364,7 @@ export function PrepareInventoryForm({
                 </select>
 
                 {/* Dimensions — Width × Length, or for an Irregular Plot its five
-                    sides N, E, S, W, Other (owner, 2 Dec 2026); the area follows
+                    sides N, E, S, W, Other, Other 2 (owner, 2 and 8 Dec 2026); the area follows
                     from them and can still be typed in the Area column. */}
                 {row.irregular ? (
                   <SideBoxes
@@ -2424,7 +2439,7 @@ export function PrepareInventoryForm({
 
                 {/* Irregular */}
                 <label
-                  title="Irregular plot — enter its sides (N, E, S, W, Other); the area follows, or type its sq ft"
+                  title="Irregular plot — enter its sides (N, E, S, W, Other, Other 2); the area follows, or type its sq ft"
                   className="flex cursor-pointer select-none items-center gap-1.5 rounded-lg border border-border bg-card px-2 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground has-[:checked]:border-primary/50 has-[:checked]:text-foreground"
                 >
                   <input

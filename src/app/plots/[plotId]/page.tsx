@@ -809,7 +809,7 @@ export default async function PlotDetailPage({ params }: { params: Promise<{ plo
                         {(["NORTH", "EAST", "SOUTH", "WEST"] as const)
                           .filter((side) => drawn.lengths[side])
                           .map((side) => `${side.charAt(0)} ${formatDimension(drawn.lengths[side])}`)
-                          .concat(drawn.other ? [`Other ${formatDimension(drawn.other)}${drawn.corner ? ` (${CORNER_LABEL[drawn.corner]})` : ""}`] : [])
+                          .concat(drawn.other ? [`Other ${formatDimension(drawn.other)}${drawn.other2 ? ` · Other 2 ${formatDimension(drawn.other2)}` : ""}${drawn.corner ? ` (${CORNER_LABEL[drawn.corner]})` : ""}`] : [])
                           .join(" · ")}
                       </span>
                     )}
@@ -860,7 +860,7 @@ export default async function PlotDetailPage({ params }: { params: Promise<{ plo
               in the middle of whatever height the other half gives the row. */}
           <Card className="flex flex-col justify-center p-4 md:p-5">
             {drawn ? (
-              <IrregularPlotShape plotNumber={plot.plotNumber} lengths={drawn.lengths} other={drawn.other} corner={drawn.corner} sides={plotSides(plot.boundaries)} />
+              <IrregularPlotShape plotNumber={plot.plotNumber} lengths={drawn.lengths} other={drawn.other} other2={drawn.other2} corner={drawn.corner} sides={plotSides(plot.boundaries)} />
             ) : plot.widthFt && plot.lengthFt ? (
               <PlotShape
                 plotNumber={plot.plotNumber}

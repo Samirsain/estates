@@ -3257,6 +3257,16 @@ assert.equal(addDays("", 1), "");
   assert.throws(() => sidesSize({ northFt: "30", southFt: "34", eastFt: "50", westFt: "46", otherFt: "6" }), /corner/, "Other needs its corner");
   assert.throws(() => sidesSize({ northFt: "10", eastFt: "10", southFt: "10", westFt: "10", otherFt: "20", otherCorner: "NE" }), /too long/);
   assert.throws(() => sidesSize({ northFt: "30", eastFt: "40", southFt: "40", westFt: "50", otherFt: "14", otherCorner: "XX" as "NE" }), /corner/);
+  // Six sides make a step (owner, 8 Dec 2026, Plot 132TO137): each box is its edge as it runs.
+  // N 30, E 89, S 35, W 49, Other 5, Other 2 40 at N-W → 35 × 89 − 5 × 40 = 2,915 sq ft.
+  const step = sidesSize({ northFt: "30", eastFt: "89", southFt: "35", westFt: "49", otherFt: "5", other2Ft: "40", otherCorner: "NW" });
+  assert.equal(step.widthFt!.toString(), "35");
+  assert.equal(step.lengthFt!.toString(), "89");
+  assert.equal(step.areaSqFt.toString(), "2915");
+  assert.throws(() => sidesSize({ northFt: "30", eastFt: "89", southFt: "35", westFt: "49", other2Ft: "40", otherCorner: "NW" }), /Other first/);
+  assert.throws(() => sidesSize({ northFt: "30", eastFt: "89", southFt: "35", westFt: "49", otherFt: "5", other2Ft: "40" }), /corner/);
+  assert.throws(() => sidesSize({ northFt: "30", eastFt: "89", westFt: "49", otherFt: "5", other2Ft: "40", otherCorner: "NW" }), /North, East, South and West/);
+  assert.throws(() => sidesSize({ northFt: "10", eastFt: "10", southFt: "10", westFt: "10", otherFt: "50", other2Ft: "5", otherCorner: "SE" }), /bigger/);
   const tri = sidesSize({ northFt: "30", eastFt: "40", westFt: "50" });
   assert.equal(tri.areaSqFt.toString(), "600");
   assert.equal(tri.widthFt, null);
@@ -3286,6 +3296,17 @@ assert.equal(addDays("", 1), "");
     assert.equal(drawn.OTHER, 8, `cut ${corner}: Other drawn at its length`);
     for (const side of ["NORTH", "EAST", "SOUTH", "WEST"]) assert.equal(drawn[side], cut.includes(side) ? 14 : 20, `cut ${corner}: ${side}`);
   }
+  // A step (owner, 8 Dec 2026): all six edges drawn at their typed lengths, at every corner; the
+  // two sides at the step's corner are the short ones (30 and 49 of a 35 × 89 Plot).
+  for (const corner of ["NE", "NW", "SW", "SE"] as const) {
+    const ns = corner[0] === "N" ? { NORTH: 30, SOUTH: 35 } : { NORTH: 35, SOUTH: 30 };
+    const ew = corner[1] === "E" ? { EAST: 49, WEST: 89 } : { EAST: 89, WEST: 49 };
+    const typed = { ...ns, ...ew, OTHER: 5, OTHER2: 40 };
+    assert.deepEqual(lengthsOf(sketchEdges(typed, corner)), typed, `step ${corner}`);
+  }
+  const notch = sketchEdges({ NORTH: 30, EAST: 89, SOUTH: 35, WEST: 49, OTHER: 5, OTHER2: 40 }, "NW");
+  assert.deepEqual(notch.find((e) => e.side === "OTHER"), { side: "OTHER", x1: 0, y1: 40, x2: 5, y2: 40 }, "the step's floor");
+  assert.deepEqual(notch.find((e) => e.side === "OTHER2"), { side: "OTHER2", x1: 5, y1: 0, x2: 5, y2: 40 }, "the step's wall");
   const t = sketchEdges({ NORTH: 30, WEST: 40, EAST: 50 });
   const edge = (s: string) => t.find((e) => e.side === s)!;
   assert.deepEqual([len(edge("NORTH")), len(edge("WEST")), len(edge("EAST"))], [30, 40, 50], "the triangle is drawn true to its lengths");

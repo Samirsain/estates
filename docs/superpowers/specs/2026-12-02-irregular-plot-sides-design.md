@@ -112,3 +112,18 @@ placement; wording of refusals.
 - **Plot Type:** Agricultural added (`PlotType.AGRICULTURAL`, migration
   `20261202130000_plot_type_agricultural`, label maps, Public Portal order); Edit Plot can change the
   Type (refused if that Type + number already exists in the Project).
+
+## Amendment — 8 Dec 2026 (owner): a sixth side for a stepped corner
+
+- Asked for Plot **132TO137** (RD465, Commercial): an L-shape — N 30' (Road), E 89', S 35', W 49', and a
+  5' × 40' step cut out of the N-W corner. Owner: draw it "jaise mene img di thi".
+- **Other 2** (`Plot.sideOther2Ft`, migration `20261208100000_plot_other2_side`). Other alone stays the
+  45° slant. **Other + Other 2 + corner = a step**: Other is the step's East-West edge, Other 2 its
+  North-South edge, and N, E, S, W are each edge **as it runs** (the two at the step are the short ones).
+- Area, the same averaging as four sides: Width = (N + S + Other) ÷ 2, Length = (E + W + Other 2) ÷ 2,
+  area = Width × Length − Other × Other 2. 132TO137: 35 × 89 − 5 × 40 = 2,915 sq ft. Refused: Other 2
+  without Other, without the four sides, without a corner, or a step as big as the Plot.
+- Drawing: the two corner sides are drawn full (plus Other / Other 2), then the step is cut out, so all
+  six edges show at their typed lengths.
+- Entry: the Prepare Inventory row shows the O2 box once Other is typed (letters O and O2 in the boxes,
+  full names in the tooltip); the Edit Plot dialog has six boxes.

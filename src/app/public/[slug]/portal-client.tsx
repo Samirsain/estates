@@ -39,7 +39,7 @@ export type PublicPlot = {
    *  side lengths (owner, 2 Dec 2026); null for an irregular Plot with neither. */
   shape:
     | { widthFt: string; lengthFt: string; sides: PlotSides }
-    | { lengths: Partial<Record<SketchSide, string>>; other?: string; corner?: PlotCorner; sides: PlotSides }
+    | { lengths: Partial<Record<SketchSide, string>>; other?: string; other2?: string; corner?: PlotCorner; sides: PlotSides }
     | null;
 };
 
@@ -387,7 +387,7 @@ function PlotSheet({
             )}
           </dl>
           {plot.shape && ("lengths" in plot.shape ? (
-            <IrregularPlotShape plotNumber={plot.number} lengths={plot.shape.lengths} other={plot.shape.other} corner={plot.shape.corner} sides={plot.shape.sides} />
+            <IrregularPlotShape plotNumber={plot.number} lengths={plot.shape.lengths} other={plot.shape.other} other2={plot.shape.other2} corner={plot.shape.corner} sides={plot.shape.sides} />
           ) : (
             <PlotShape
               narrow

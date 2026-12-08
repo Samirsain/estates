@@ -12,6 +12,7 @@ export function IrregularPlotShape({
   lengths,
   sides,
   other,
+  other2,
   corner,
 }: {
   plotNumber: string;
@@ -20,17 +21,20 @@ export function IrregularPlotShape({
   sides: PlotSides;
   /** The fifth side: drawn at its corner when one is chosen, else written under the drawing. */
   other?: string;
+  /** The sixth side (owner, 8 Dec 2026): with Other, a step at the corner. */
+  other2?: string;
   /** The corner Other cuts (owner, 2 Dec 2026). */
   corner?: PlotCorner;
 }) {
-  const typed: Partial<Record<SketchSide, string>> = { ...lengths, OTHER: other };
-  const near = (side: SketchSide) => (side === "OTHER" ? undefined : sides[side]);
+  const typed: Partial<Record<SketchSide, string>> = { ...lengths, OTHER: other, OTHER2: other2 };
+  const near = (side: SketchSide) => (side === "OTHER" || side === "OTHER2" ? undefined : sides[side]);
   const otherDrawn = Boolean(other && corner);
   const feet: Partial<Record<SketchSide, number>> = {};
   for (const [side, value] of Object.entries(lengths) as [SketchSide, string | undefined][]) {
     if (value && Number(value) > 0) feet[side] = Number(value);
   }
   if (otherDrawn) feet.OTHER = Number(other);
+  if (otherDrawn && other2) feet.OTHER2 = Number(other2);
   const edges = sketchEdges(feet, otherDrawn ? corner : undefined);
   if (edges.length === 0) return null;
 
@@ -41,7 +45,12 @@ export function IrregularPlotShape({
   const spanX = Math.max(...xs) - minX;
   const spanY = Math.max(...ys) - minY;
   // The same drawing size as PlotShape; labels sit outside the edges, so the margin is wide.
-  const scale = 147 / Math.max(spanX, spanY, 1);
+  // A step (owner, 8 Dec 2026) on a long, narrow Plot was a few pixels wide at the usual size, so
+  // a stepped drawing gives its short side at least 100 (its long side at most 260).
+  const span = Math.max(spanX, spanY, 1);
+  const scale = feet.OTHER2
+    ? Math.min(260 / span, Math.max(147 / span, 100 / Math.max(Math.min(spanX, spanY), 1)))
+    : 147 / span;
   const pad = 120;
   const px = (v: number) => pad + (v - minX) * scale;
   const py = (v: number) => pad + (v - minY) * scale;
@@ -97,7 +106,7 @@ export function IrregularPlotShape({
               className="text-[11px] tabular-nums"
               fill="currentColor"
             >
-              <tspan className="font-bold">{e.side === "OTHER" ? "Other" : e.side.charAt(0)}</tspan>
+              <tspan className="font-bold">{e.side === "OTHER" ? "Other" : e.side === "OTHER2" ? "Other 2" : e.side.charAt(0)}</tspan>
               <tspan className="font-medium">{` ${formatDimension(typed[e.side]!)}`}</tspan>
               {near(e.side) && <tspan className="text-foreground/75">{` · ${near(e.side)!.label}`}</tspan>}
             </text>
