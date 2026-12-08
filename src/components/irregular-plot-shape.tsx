@@ -58,6 +58,18 @@ export function IrregularPlotShape({
   const height = spanY * scale + pad * 2;
   const cx = xs.reduce((sum, v) => sum + px(v), 0) / xs.length;
   const cy = ys.reduce((sum, v) => sum + py(v), 0) / ys.length;
+  // A step (owner, 8 Dec 2026, Plot 132TO137): its two edges show only their length, each just
+  // outside its own line (on the step's open side), and the Plot No. moves into the wide part —
+  // halfway from the step's inner point to the far corner — clear of the step.
+  const floor = edges.find((e) => e.side === "OTHER");
+  const wall = edges.find((e) => e.side === "OTHER2");
+  const step = floor && wall && corner ? { floor, wall, inner: { x: floor.x2, y: floor.y2 } } : null;
+  const name = step
+    ? {
+        x: (px(step.inner.x) + px(corner!.endsWith("W") ? Math.max(...xs) : minX)) / 2,
+        y: (py(step.inner.y) + py(corner!.startsWith("N") ? Math.max(...ys) : minY)) / 2,
+      }
+    : { x: cx, y: cy };
 
   const spoken = edges
     .map((e) => `${e.side.toLowerCase()} ${formatDimension(typed[e.side]!)}${near(e.side) ? `, ${near(e.side)!.label}` : ""}`)
@@ -83,13 +95,34 @@ export function IrregularPlotShape({
             className={near(e.side)?.road ? "stroke-current" : "stroke-border"}
           />
         ))}
-        <text x={cx} y={cy} textAnchor="middle" dominantBaseline="middle" className="fill-current text-[15px] font-bold tabular-nums">
+        <text x={name.x} y={name.y} textAnchor="middle" dominantBaseline="middle" className="fill-current text-[15px] font-bold tabular-nums">
           {plotNumber}
         </text>
         {/* Each edge's letter, length and neighbour, just outside its middle. */}
         {edges.map((e) => {
           const mx = (px(e.x1) + px(e.x2)) / 2;
           const my = (py(e.y1) + py(e.y2)) / 2;
+          if (step && (e === step.floor || e === step.wall)) {
+            // Outside = towards the other step edge's free end: the wall's label sits on the step's
+            // open side of it, the floor's label above (or below) it.
+            const partner = e === step.floor ? step.wall : step.floor;
+            const nx = partner.x1 - step.inner.x;
+            const ny = partner.y1 - step.inner.y;
+            const across = Math.abs(nx) > Math.abs(ny);
+            return (
+              <text
+                key={e.side}
+                x={mx + (across ? Math.sign(nx) * 6 : 0)}
+                y={my + (across ? 0 : Math.sign(ny) * 4)}
+                textAnchor={across ? (nx < 0 ? "end" : "start") : "middle"}
+                dominantBaseline={across ? "middle" : ny < 0 ? "auto" : "hanging"}
+                className="text-[11px] font-medium tabular-nums"
+                fill="currentColor"
+              >
+                {formatDimension(typed[e.side]!)}
+              </text>
+            );
+          }
           const dx = mx - cx;
           const dy = my - cy;
           const away = Math.hypot(dx, dy) || 1;
