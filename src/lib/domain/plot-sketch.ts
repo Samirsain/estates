@@ -4,13 +4,22 @@
 // leaves West's foot at the angle that makes East its true length (the most level such angle).
 // Three sides fix a shape: the triangle is drawn true to its lengths.
 
-export type SketchSide = "NORTH" | "EAST" | "SOUTH" | "WEST" | "OTHER";
+export type SketchSide = "NORTH" | "EAST" | "SOUTH" | "WEST" | "OTHER" | "OTHER2";
 export type SketchEdge = { side: SketchSide; x1: number; y1: number; x2: number; y2: number };
 /** The corner a fifth (Other) side cuts (owner, 2 Dec 2026). */
 export type PlotCorner = "NE" | "NW" | "SW" | "SE";
 
 export function sketchEdges(lengths: Partial<Record<SketchSide, number>>, corner?: PlotCorner): SketchEdge[] {
   const named = (["NORTH", "EAST", "SOUTH", "WEST"] as const).filter((side) => (lengths[side] ?? 0) > 0);
+  if (named.length === 4 && corner && (lengths.OTHER ?? 0) > 0 && (lengths.OTHER2 ?? 0) > 0) {
+    // A stepped corner (owner, 8 Dec 2026): N/E/S/W are the edges as they run, so the two at the
+    // corner are drawn full first (plus Other, plus Other 2), then the step is cut out of it.
+    const [across, deep] = MEET[corner];
+    const full = { NORTH: lengths.NORTH, EAST: lengths.EAST, SOUTH: lengths.SOUTH, WEST: lengths.WEST };
+    full[across] = full[across]! + lengths.OTHER!;
+    full[deep] = full[deep]! + lengths.OTHER2!;
+    return stepCorner(sketchEdges(full), corner, lengths.OTHER!, lengths.OTHER2!);
+  }
   if (named.length === 4 && corner && (lengths.OTHER ?? 0) > 0) {
     return cutCorner(sketchEdges({ NORTH: lengths.NORTH, EAST: lengths.EAST, SOUTH: lengths.SOUTH, WEST: lengths.WEST }), corner, lengths.OTHER!);
   }
@@ -60,28 +69,53 @@ export function sketchEdges(lengths: Partial<Record<SketchSide, number>>, corner
  * then each of the two sides meeting at that corner is pulled back by Other ÷ √2 from it and
  * Other joins the two new ends — a 45° cut on a square corner.
  */
-function cutCorner(edges: SketchEdge[], corner: PlotCorner, other: number): SketchEdge[] {
-  const meet = { NE: ["NORTH", "EAST"], NW: ["NORTH", "WEST"], SW: ["SOUTH", "WEST"], SE: ["SOUTH", "EAST"] }[corner];
-  const [a, b] = meet.map((side) => edges.find((e) => e.side === side)!);
+/** The two sides meeting at each corner: the North/South one first, then East/West. */
+const MEET = { NE: ["NORTH", "EAST"], NW: ["NORTH", "WEST"], SW: ["SOUTH", "WEST"], SE: ["SOUTH", "EAST"] } as const;
+
+/** The corner's two sides, and a pull that takes `by` feet off a side from the corner end. */
+function atCorner(edges: SketchEdge[], corner: PlotCorner) {
+  const [a, b] = MEET[corner].map((side) => edges.find((e) => e.side === side)!);
   // The corner is the end the two sides share.
   const ends = (e: SketchEdge) => [[e.x1, e.y1], [e.x2, e.y2]] as const;
   const same = (p: readonly number[], q: readonly number[]) => Math.abs(p[0] - q[0]) < 1e-9 && Math.abs(p[1] - q[1]) < 1e-9;
   const at = ends(a).find((p) => ends(b).some((q) => same(p, q)))!;
-  const leg = other / Math.SQRT2;
-  const pull = (e: SketchEdge) => {
+  const pull = (e: SketchEdge, by: number) => {
     const atStart = same([e.x1, e.y1], at);
     const [fx, fy] = atStart ? [e.x2, e.y2] : [e.x1, e.y1];
     const length = Math.hypot(at[0] - fx, at[1] - fy) || 1;
-    const t = Math.min(leg, length) / length;
+    const t = Math.min(by, length) / length;
     const tip = [at[0] + (fx - at[0]) * t, at[1] + (fy - at[1]) * t] as const;
     const edge: SketchEdge = atStart ? { ...e, x1: tip[0], y1: tip[1] } : { ...e, x2: tip[0], y2: tip[1] };
     return { edge, tip };
   };
-  const cutA = pull(a);
-  const cutB = pull(b);
+  return { a, b, at, pull };
+}
+
+function cutCorner(edges: SketchEdge[], corner: PlotCorner, other: number): SketchEdge[] {
+  const { a, b, pull } = atCorner(edges, corner);
+  const leg = other / Math.SQRT2;
+  const cutA = pull(a, leg);
+  const cutB = pull(b, leg);
   return [
     ...edges.map((e) => (e === a ? cutA.edge : e === b ? cutB.edge : e)),
     { side: "OTHER", x1: cutA.tip[0], y1: cutA.tip[1], x2: cutB.tip[0], y2: cutB.tip[1] },
+  ];
+}
+
+/**
+ * A stepped corner (owner, 8 Dec 2026): the North/South side loses Other from the corner and the
+ * East/West side loses Other 2; the step's inner point sits Other and Other 2 in from the corner.
+ * Other 2 runs from the North/South side's new end to it, Other from the East/West side's.
+ */
+function stepCorner(edges: SketchEdge[], corner: PlotCorner, other: number, other2: number): SketchEdge[] {
+  const { a, b, at, pull } = atCorner(edges, corner);
+  const cutA = pull(a, other);
+  const cutB = pull(b, other2);
+  const inner = [cutA.tip[0] + cutB.tip[0] - at[0], cutA.tip[1] + cutB.tip[1] - at[1]];
+  return [
+    ...edges.map((e) => (e === a ? cutA.edge : e === b ? cutB.edge : e)),
+    { side: "OTHER2", x1: cutA.tip[0], y1: cutA.tip[1], x2: inner[0], y2: inner[1] },
+    { side: "OTHER", x1: cutB.tip[0], y1: cutB.tip[1], x2: inner[0], y2: inner[1] },
   ];
 }
 

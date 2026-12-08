@@ -119,6 +119,8 @@ function sizeColumns(row: { widthFt?: string; lengthFt?: string; sides?: PlotSid
     sideSouthFt: value(sides?.southFt),
     sideWestFt: value(sides?.westFt),
     sideOtherFt: value(sides?.otherFt),
+    // The sixth side (owner, 8 Dec 2026) only goes with Other; sidesSize has refused it alone.
+    sideOther2Ft: value(sides?.otherFt) ? value(sides?.other2Ft) : null,
     // The corner Other cuts (owner, 2 Dec 2026); sidesSize has already refused Other without one.
     sideOtherCorner: value(sides?.otherFt) ? (sides?.otherCorner ?? null) : null,
   };
@@ -343,8 +345,8 @@ export async function updatePlotDetails(args: {
         })
       );
       const size = sizeColumns(args);
-      const sidesOf = (p: { sideNorthFt: unknown; sideEastFt: unknown; sideSouthFt: unknown; sideWestFt: unknown; sideOtherFt: unknown; sideOtherCorner: unknown }) =>
-        [p.sideNorthFt, p.sideEastFt, p.sideSouthFt, p.sideWestFt, p.sideOtherFt, p.sideOtherCorner].map((v) => (v == null ? null : String(v)));
+      const sidesOf = (p: { sideNorthFt: unknown; sideEastFt: unknown; sideSouthFt: unknown; sideWestFt: unknown; sideOtherFt: unknown; sideOther2Ft: unknown; sideOtherCorner: unknown }) =>
+        [p.sideNorthFt, p.sideEastFt, p.sideSouthFt, p.sideWestFt, p.sideOtherFt, p.sideOther2Ft, p.sideOtherCorner].map((v) => (v == null ? null : String(v)));
 
       const before = {
         plotNumber: plot.plotNumber,

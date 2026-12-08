@@ -38,6 +38,8 @@ export type PlotSideLengths = {
   southFt?: string;
   westFt?: string;
   otherFt?: string;
+  /** A sixth side (owner, 8 Dec 2026): with Other, the corner is a step — see sidesSize. */
+  other2Ft?: string;
   otherCorner?: PlotCorner;
 };
 
@@ -50,7 +52,7 @@ const CUT: Record<PlotCorner, readonly ["northFt" | "southFt", "eastFt" | "westF
 };
 export const CORNER_LABEL: Record<PlotCorner, string> = { NE: "N-E", NW: "N-W", SW: "S-W", SE: "S-E" };
 
-const SIDE_NAME = { northFt: "North", eastFt: "East", southFt: "South", westFt: "West", otherFt: "Other" } as const;
+const SIDE_NAME = { northFt: "North", eastFt: "East", southFt: "South", westFt: "West", otherFt: "Other", other2Ft: "Other 2" } as const;
 const given = (value: string | undefined) => value !== undefined && value !== null && String(value).trim() !== "";
 
 type Saved = { toString(): string } | null;
@@ -61,6 +63,7 @@ export function sideTexts(p: {
   sideSouthFt: Saved;
   sideWestFt: Saved;
   sideOtherFt: Saved;
+  sideOther2Ft: Saved;
   sideOtherCorner: PlotCorner | null;
 }) {
   const text = (value: Saved) => value?.toString() ?? "";
@@ -70,16 +73,17 @@ export function sideTexts(p: {
     southFt: text(p.sideSouthFt),
     westFt: text(p.sideWestFt),
     otherFt: text(p.sideOtherFt),
+    other2Ft: text(p.sideOther2Ft),
     /** "" when not set; Other is drawn at this corner (owner, 2 Dec 2026). */
     otherCorner: (p.sideOtherCorner ?? "") as PlotCorner | "",
   };
 }
 
-/** The sides to draw (three or more of N/E/S/W) and Other, or null for a Plot drawn by Width × Length. */
+/** The sides to draw (three or more of N/E/S/W), Other and Other 2, or null for a Plot drawn by Width × Length. */
 export function drawnSides(texts: ReturnType<typeof sideTexts>) {
   const lengths = { NORTH: texts.northFt, EAST: texts.eastFt, SOUTH: texts.southFt, WEST: texts.westFt };
   return Object.values(lengths).filter(Boolean).length >= 3
-    ? { lengths, other: texts.otherFt || undefined, corner: texts.otherCorner || undefined }
+    ? { lengths, other: texts.otherFt || undefined, other2: texts.other2Ft || undefined, corner: texts.otherCorner || undefined }
     : null;
 }
 
@@ -96,6 +100,22 @@ export function sidesSize(sides: PlotSideLengths): { widthFt: Decimal | null; le
   const side = (key: keyof typeof SIDE_NAME) =>
     measure(sides[key], `The ${SIDE_NAME[key]} side must be a number of feet greater than zero.`);
   const main = (["northFt", "eastFt", "southFt", "westFt"] as const).filter((key) => given(sides[key]));
+  if (given(sides.other2Ft)) {
+    if (!given(sides.otherFt)) throw new Error("Other 2 is the sixth side: enter Other first.");
+    if (main.length < 4) throw new Error("Other 2 is the sixth side: enter North, East, South and West first.");
+    const corner = sides.otherCorner;
+    if (!corner || !(corner in CUT)) throw new Error("Choose the corner the step is at: N-E, N-W, S-W or S-E.");
+    // Owner, 8 Dec 2026 (Plot 132TO137): six sides make a stepped corner — a rectangle cut out of
+    // it. Each box is that edge as it runs: Other runs East-West, Other 2 North-South. As for four
+    // sides, Width = (North + South + Other) ÷ 2 and Length = (East + West + Other 2) ÷ 2, and the
+    // step's own Other × Other 2 comes off the area.
+    const widthFt = side("northFt").add(side("southFt")).add(side("otherFt")).div(2);
+    const lengthFt = side("eastFt").add(side("westFt")).add(side("other2Ft")).div(2);
+    if (side("otherFt").gte(widthFt) || side("other2Ft").gte(lengthFt)) {
+      throw new Error("The step is bigger than the Plot: check Other and Other 2.");
+    }
+    return { widthFt, lengthFt, areaSqFt: widthFt.mul(lengthFt).sub(side("otherFt").mul(side("other2Ft"))) };
+  }
   if (given(sides.otherFt)) {
     if (main.length < 4) throw new Error("Other is the fifth side: enter North, East, South and West first.");
     side("otherFt");

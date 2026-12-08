@@ -821,6 +821,9 @@ model Plot {
   sideSouthFt     Decimal? @db.Decimal(10, 3)
   sideWestFt      Decimal? @db.Decimal(10, 3)
   sideOtherFt     Decimal? @db.Decimal(10, 3)
+  /// A sixth side (owner, 8 Dec 2026): with Other, the corner is a step, not a slant — Other runs
+  /// East-West and Other 2 North-South, and N/E/S/W are each side as it runs.
+  sideOther2Ft    Decimal? @db.Decimal(10, 3)
   /// The corner Other cuts (owner, 2 Dec 2026); the area is the uncut sides' rectangle minus that triangle.
   sideOtherCorner PlotCorner?
   /// Persisted so inventory lists and reports never recompute inconsistently.

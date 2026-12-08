@@ -94,6 +94,7 @@ export default async function PublicProjectPage({ params }: { params: Promise<{ 
         sideSouthFt: true,
         sideWestFt: true,
         sideOtherFt: true,
+        sideOther2Ft: true,
         sideOtherCorner: true,
         areaSqFt: true,
         areaSqYd: true,
