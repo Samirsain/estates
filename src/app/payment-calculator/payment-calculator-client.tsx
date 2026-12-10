@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { emptyReceipt, PAYMENT_EXCEEDS, pointsForAmount, prepareReceipts, type ReceiptDraft } from "./receipt-queue";
 import type { StaffRole } from "@/lib/security/permissions";
-import { formatIst, istDay } from "@/lib/tasks";
+import { istDay } from "@/lib/tasks";
 import {
   cmFromPercent,
   cmRowStep,
@@ -18,14 +18,7 @@ import {
   shownCm,
   totalFromRate,
   fromUnits,
-  instalmentRows,
-  openingBalance,
-  paymentSummary,
-  PAYMENT_DECISION_REASONS,
-  pct,
-  tokensForPercent,
   toUnits,
-  type InstalmentRow,
 } from "@/lib/domain/payment-percent";
 import {
   approveVerifiedPaymentAction,
@@ -34,7 +27,6 @@ import {
   loadStartableCommissionAction,
   payCommissionAction,
   removeCommissionAction,
-  reversePaymentAction,
   saveCommissionPayoutAction,
   startCommissionAction,
   savePlotTokensAction,
@@ -61,10 +53,6 @@ type BookingOption = {
 };
 
 const SELECT = "h-10 w-full rounded-lg border border-input bg-card px-3 text-sm focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50";
-
-const paymentValue = (basis: string | null, units: bigint) =>
-  basis ? `${tokensForPercent(basis, units)} Pts` : pct(units);
-const day = (d: string) => formatIst(`${d}T00:00:00+05:30`);
 
 type Prepared = ReturnType<typeof prepareReceipts>[number];
 // Owner 1 Dec 2026: headings in caps (CSS), Payments → Received, Amount → Amt, Reference No. → Ref.No., no rupee sign.
@@ -137,8 +125,6 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
   });
   const ready = prepared.filter((row) => row.ready);
   const selected = projectDrafts.find((row) => row.id === active);
-  const view = selected && views[selected.bookingId];
-  const chosen = selected && projectBookings.find((b) => b.id === selected.bookingId);
 
   const load = React.useCallback(async (...ids: string[]) => {
     const versions = ids.map((id) => {
@@ -399,22 +385,6 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
     finally { setBusy(false); writing.current = false; }
   }
 
-  async function decide(action: () => ReturnType<typeof reversePaymentAction>) {
-    if (!view || writing.current) return false;
-    writing.current = true;
-    setBusy(true);
-    try {
-      const result = await action();
-      setNotice(result.ok ? result.message : result.error);
-      if (result.ok) await load(view.id);
-      return result.ok;
-    } catch { setNotice("Could not confirm the change. Check payment history."); return false; }
-    finally { writing.current = false; setBusy(false); }
-  }
-
-  const schedule = view ? instalmentRows(view.instalments) : [];
-  const summary = view && paymentSummary(schedule, view.received);
-  const opening = view ? openingBalance(view.received, view.entries.filter((e) => e.status === "CONFIRMED" && !e.oldPlot).map((e) => e.percent)) : 0n;
   return (
     <AppShell role={role} actorName={actorName} staffAccountId={staffAccountId}>
       <div className="w-full min-w-0 space-y-4 print:hidden">
@@ -587,43 +557,11 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
             })}</tbody>
           </table>
         </div>}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          {/* Old Confirm Payment Received: money that did not come from the buyer. */}
-          {selected && !selected.saved && selected.bookingId && <details key={selected.id} className="min-w-0 text-xs">
-            <summary className="cursor-pointer">Paid by someone other than the buyer? · Plot {projectBookings.find((b) => b.id === selected.bookingId)?.plot}</summary>
-            <div className="mt-2 grid gap-2 sm:grid-cols-2">
-              {view && <p className="sm:col-span-2">Buyer: {view.customer}</p>}
-              <label className="block">Third-party payer name<Input maxLength={100} autoComplete="off" disabled={busy}
-                value={selected.payerName} onChange={(e) => change(selected.id, { payerName: e.target.value })} /></label>
-              <label className="block">Payer reference (account / UTR)<Input maxLength={60} autoComplete="off" disabled={busy}
-                value={selected.payerReference} onChange={(e) => change(selected.id, { payerReference: e.target.value })} /></label>
-            </div>
-          </details>}
-          {ready.length > 1 && <Button className="uppercase" size="sm" variant="outline" disabled={busy} onClick={() => record(ready)}>Record {ready.length} payments</Button>}
-        </div>
-        {notice && <p role="status" className="text-sm">{notice}</p>}
-        {/* Owner 1 Dec 2026: the selected row's plot, laid out like the sheets, each part under its arrow.
-            A recorded payment shows in Payment history at once; a wrong one is reversed there. */}
-        {/* Owner 1 Dec 2026: every part names its plot, and Booking details says whose booking it is. */}
-        {view && summary && chosen && <div key={view.id} className="space-y-4">
-          <Panel title={`Booking details · Plot ${chosen.plot}`}
-            columns={["Plot", "Booking No.", "Customer / Member", "Paid", "Balance", "Price date"]}>
-            <tr className="border-b">
-              <td className={TEXT_CELL}><PlotLabel plot={chosen} /></td>
-              <td className={TEXT_CELL}>{chosen.bookingNumber || "—"}</td>
-              <td className={TEXT_CELL}>
-                <span className="block break-words"><strong>{chosen.personId ?? "—"}</strong> {chosen.person}</span>
-                <span className="block text-xs text-muted-foreground">{chosen.personType}</span>
-              </td>
-              <td className={TEXT_CELL}><strong className="break-all">{paymentValue(view.tokens, summary.received)}</strong></td>
-              <td className={TEXT_CELL}><strong className="break-all">{paymentValue(view.tokens, summary.outstanding)}</strong></td>
-              <td className={TEXT_CELL}>{view.priceSetOn ? day(view.priceSetOn) : "—"}</td>
-            </tr>
-          </Panel>
-          <Schedule title={`Instalments · Plot ${chosen.plot}`} basis={view.tokens} rows={schedule} revisionWaiting={view.scheduleRevisionWaiting} />
-          <History title={`Payment history · Plot ${chosen.plot}`} basis={view.tokens} entries={view.entries} opening={opening} busy={busy} onReverse={["BOOKED","PAYMENT_COMPLETED"].includes(view.status) && view.activeProcess === "NONE" ?
-            (id, reason) => decide(() => reversePaymentAction(id, reason, crypto.randomUUID())) : null} />
+        {/* Owner 10 Dec 2026: no third-party payer, Booking details, Instalments or Payment history bars here. */}
+        {ready.length > 1 && <div>
+          <Button className="uppercase" size="sm" variant="outline" disabled={busy} onClick={() => record(ready)}>Record {ready.length} payments</Button>
         </div>}
+        {notice && <p role="status" className="text-sm">{notice}</p>}
       </div>
     </AppShell>
   );
@@ -697,114 +635,4 @@ function moveAcrossSheet(event: React.KeyboardEvent<HTMLTableRowElement>) {
       return;
     }
   }
-}
-
-// Booking details, Instalments and Payment history: the sheets' caps headings, padding and borders.
-const TEXT_CELL = `${CELL} h-11`; // as tall as a row with an input
-// Owner 1 Dec 2026: each one is closed under its arrow until clicked — open, they show a lot.
-function Panel({ title, columns, children }: { title: string; columns: string[]; children: React.ReactNode }) {
-  return <details className="group max-w-full overflow-x-auto rounded-lg border bg-card">
-    <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-sm font-medium uppercase hover:bg-secondary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary group-open:border-b [&::-webkit-details-marker]:hidden">
-      {title}
-      <ChevronDown aria-hidden="true" className="size-4 shrink-0 group-open:rotate-180" />
-    </summary>
-    <table aria-label={title} className="w-full min-w-[40rem] table-fixed border-collapse text-left text-sm tabular-nums">
-      <thead className="bg-secondary/60 text-xs uppercase">
-        <tr>{columns.map((title, i) => <th key={i} scope="col" className="whitespace-nowrap border-b border-r px-3 py-2 font-medium last:border-r-0">{title}</th>)}</tr>
-      </thead>
-      <tbody>{children}</tbody>
-    </table>
-  </details>;
-}
-const emptyRow = (columns: number, text: string) =>
-  <tr><td colSpan={columns} className="px-3 py-4 text-sm text-muted-foreground">{text}</td></tr>;
-
-function PaymentDecision({ action, reason, busy, onChange, onCancel, onConfirm }: {
-  action: string;
-  reason: string;
-  busy: boolean;
-  onChange: (reason: string) => void;
-  onCancel: () => void;
-  onConfirm: () => void;
-}) {
-  return (
-    <div className="mt-2 flex flex-wrap items-center gap-2">
-      <select aria-label={`Reason to ${action.toLowerCase()}`} className={`${SELECT} max-w-56`} disabled={busy} value={reason} onChange={(event) => onChange(event.target.value)}>
-        <option value="">Choose a reason</option>
-        {PAYMENT_DECISION_REASONS.map((item) => <option key={item}>{item}</option>)}
-      </select>
-      <Button className="uppercase" size="sm" variant="destructive" disabled={busy || !reason} onClick={onConfirm}>{action}</Button>
-      <Button className="uppercase" size="sm" variant="ghost" disabled={busy} onClick={onCancel}>Cancel</Button>
-    </div>
-  );
-}
-
-function Schedule({ title, rows, basis, revisionWaiting }: { title: string; rows: InstalmentRow[]; basis: string | null; revisionWaiting: boolean }) {
-  const columns = ["Due date", "Scheduled", "Left", "Status"];
-  return (
-    <Panel title={title} columns={columns}>
-      {revisionWaiting && emptyRow(columns.length, "Schedule revision awaiting approval.")}
-      {!rows.length && emptyRow(columns.length, "No instalment schedule.")}
-      {rows.map((row) => (
-        <tr key={row.seq} className="border-b">
-          <td className={TEXT_CELL}>{day(row.dueDay)}</td>
-          <td className={TEXT_CELL}><span className="break-all">{paymentValue(basis, row.target)}</span></td>
-          <td className={TEXT_CELL}><span className="break-all">{paymentValue(basis, row.pending)}</span></td>
-          <td className={TEXT_CELL}>
-            {row.payment === "COMPLETE" ? "Paid" : row.due === "OVERDUE" ? <span className="text-destructive">Overdue</span> : row.due === "DUE_TODAY" ? "Due today" : "—"}
-          </td>
-        </tr>
-      ))}
-    </Panel>
-  );
-}
-
-function History({ title, basis, entries, opening, busy, onReverse }: {
-  title: string;
-  basis: string | null;
-  entries: CalculatorBookingView["entries"];
-  opening: bigint;
-  busy: boolean;
-  onReverse: ((entryId: string, reason: string) => Promise<boolean>) | null;
-}) {
-  const [reversing, setReversing] = React.useState<{ id: string; reason: string } | null>(null);
-  const columns = ["Date", "Pts", "Ref.No.", "Status", "Reverse"];
-
-  return (
-    <Panel title={title} columns={columns}>
-      {!entries.length && !opening && emptyRow(columns.length, "No payments recorded.")}
-      {entries.map((entry) => {
-        const canReverse = entry.status === "CONFIRMED" && !entry.oldPlot && !!onReverse;
-        const status = entry.status === "REVERSED" ? "Reversed" : entry.status === "SUPERSEDED" ? "Corrected" : entry.oldPlot ? "Previous plot" : "Recorded";
-        const value = paymentValue(entry.oldPlot ? null : basis, toUnits(entry.percent));
-        return (
-          <React.Fragment key={entry.id}>
-            <tr className="border-b">
-              <td className={TEXT_CELL}>{formatIst(entry.paidOn)}</td>
-              <td className={TEXT_CELL}><strong className="break-all">{value}</strong></td>
-              <td className={TEXT_CELL}><span className="break-all">{entry.reference}</span></td>
-              <td className={TEXT_CELL}>{status}</td>
-              <td className={`${TEXT_CELL} text-center`}>
-                {canReverse && reversing?.id !== entry.id && <Button className={RECORD} size="sm" variant="outline" disabled={busy}
-                  aria-label={`Reverse payment of ${formatIst(entry.paidOn)}`} onClick={() => setReversing({ id: entry.id, reason: "" })}>Reverse</Button>}
-              </td>
-            </tr>
-            {onReverse && canReverse && reversing?.id === entry.id && <tr className="border-b"><td colSpan={columns.length} className="px-3 py-1">
-              <PaymentDecision action="Reverse payment" reason={reversing.reason} busy={busy}
-                onChange={(reason) => setReversing({ id: entry.id, reason })}
-                onCancel={() => setReversing(null)}
-                onConfirm={async () => { if (await onReverse(entry.id, reversing.reason)) setReversing(null); }} />
-            </td></tr>}
-          </React.Fragment>
-        );
-      })}
-      {opening !== 0n && <tr className="border-b">
-        <td className={TEXT_CELL}>—</td>
-        <td className={TEXT_CELL}><strong className="break-all">{paymentValue(basis, opening)}</strong></td>
-        <td className={TEXT_CELL}>—</td>
-        <td className={TEXT_CELL}>Carried forward</td>
-        <td className={TEXT_CELL} />
-      </tr>}
-    </Panel>
-  );
 }

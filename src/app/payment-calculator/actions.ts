@@ -11,10 +11,10 @@ import { db } from "@/lib/db";
 import { actionErrorText } from "@/lib/action-error";
 import { requireStaff } from "@/lib/security/current-actor";
 import { beginCalculatorPasskey, finishCalculatorPasskey, paymentCalculatorAccess } from "@/lib/security/payment-calculator-access";
-import { PAYMENT_DECISION_REASONS, readApproval, validPlotTokens } from "@/lib/domain/payment-percent";
+import { readApproval, validPlotTokens } from "@/lib/domain/payment-percent";
 import { decryptSensitive, encryptSensitive } from "@/lib/security/identity";
 import { lockBooking } from "@/lib/services/command";
-import { activeSchedule, reversePaymentReceived } from "@/lib/services/payment-service";
+import { activeSchedule } from "@/lib/services/payment-service";
 import { approveVerifiedPayment } from "@/lib/services/payment-verification-service";
 import { istDay } from "@/lib/tasks";
 import {
@@ -258,23 +258,6 @@ export async function approveVerifiedPaymentAction(input: unknown): Promise<Calc
         ? `Saved ${rest.percent}% as paid. The booking is now fully paid.`
         : `Saved ${rest.percent}% as paid. ${now}% of the booking is paid now.`,
     };
-  } catch (error) {
-    return { ok: false, error: actionErrorText(error) };
-  }
-}
-
-/**
- * Owner review, 25 Nov 2026 — MD reverses a whole payment (a bounced cheque, a
- * returned transfer). The entry and its history stay; the reason has no amount.
- */
-export async function reversePaymentAction(entryId: string, reason: string, key: string): Promise<CalculatorResult> {
-  try {
-    const actor = await mdOnly();
-    if (!PAYMENT_DECISION_REASONS.some((item) => item === reason)) return { ok: false, error: "Choose a reason." };
-    const result = await reversePaymentReceived({ idempotencyKey: key, actorRef: actor.staffAccountId, actorRole: actor.role, entryId, reason });
-    revalidatePath("/bookings");
-    revalidatePath("/dashboard");
-    return { ok: true, message: `Payment reversed. ${result.progressPercent.replace(/\.?0+$/, "")}% of the booking is paid now. The old entry stays in the history.` };
   } catch (error) {
     return { ok: false, error: actionErrorText(error) };
   }
