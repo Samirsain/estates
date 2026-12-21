@@ -112,6 +112,8 @@ export default function MembersClient({
   const [notice, setNotice] = React.useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [search, setSearch] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState("ALL");
+  const [cityFilter, setCityFilter] = React.useState("ALL");
+  const cities = [...new Set(rows.map((r) => r.city))].sort();
   const [dialog, setDialog] = React.useState<Dialog>(null);
   const [openId, setOpenId] = React.useState<string | null>(null);
   const [detail, setDetail] = React.useState<MemberDetail | null>(null);
@@ -120,6 +122,7 @@ export default function MembersClient({
   const visible = rows.filter(
     (r) =>
       (statusFilter === "ALL" || r.status === statusFilter) &&
+      (cityFilter === "ALL" || r.city === cityFilter) &&
       (search.trim() === "" ||
         `${r.memberId} ${r.name} ${r.city} ${r.reraNumber ?? ""}`
           .toLowerCase()
@@ -172,7 +175,12 @@ export default function MembersClient({
         {/* Owner 2 Nov — the same page as Customers: one rhythm, one header
             height, one grid. */}
         <header className="flex min-h-9 flex-wrap items-end justify-between gap-3">
-          <h1 className="text-2xl font-bold tracking-tight">Members</h1>
+          <h1 className="text-2xl font-bold tracking-tight">
+            Members{" "}
+            <span className="text-base font-medium text-muted-foreground">
+              {visible.length === rows.length ? `(${rows.length})` : `(${visible.length} of ${rows.length})`}
+            </span>
+          </h1>
           {permissions.activate && (
             <Button size="sm" variant="gradient" onClick={() => setDialog({ kind: "ACTIVATE" })}>
               <Plus className="mr-1 h-4 w-4" /> Add Member
@@ -190,6 +198,19 @@ export default function MembersClient({
             <option value="ALL">All statuses</option>
             <option value="ACTIVE">Active</option>
             <option value="DEACTIVATED">Deactivated</option>
+          </select>
+          <select
+            className={filterClass}
+            value={cityFilter}
+            onChange={(e) => setCityFilter(e.target.value)}
+            aria-label="Filter by city"
+          >
+            <option value="ALL">All cities</option>
+            {cities.map((city) => (
+              <option key={city} value={city}>
+                {city}
+              </option>
+            ))}
           </select>
           <Input
             className="h-9 w-80"

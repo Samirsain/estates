@@ -27,6 +27,20 @@ export type TaskInput = {
 };
 
 /**
+ * Owner, 21 Dec 2026 — the staff member MD picked under Administration → Roles
+ * for this job's automatic work, while they are Active and still in the job.
+ * Null leaves the work with the whole team.
+ */
+export async function autoAssignee(tx: Tx, role: StaffRole): Promise<string | null> {
+  const row = await tx.roleAutoAssignee.findUnique({
+    where: { role },
+    select: { staffAccount: { select: { id: true, role: true, status: true } } },
+  });
+  const staff = row?.staffAccount;
+  return staff && staff.status === "ACTIVE" && staff.role === role ? staff.id : null;
+}
+
+/**
  * Creates the Pending task unless one already exists for the same Record +
  * Purpose, in which case the existing task is returned untouched. Safe to call
  * repeatedly from a retried job.
@@ -44,6 +58,10 @@ export async function ensureTask(tx: Tx, input: TaskInput) {
     },
   });
   if (existing) return existing;
+  // A system task with no one named goes to the job's chosen person, if any.
+  const assigneeStaffId =
+    input.assigneeStaffId ??
+    ((input.origin ?? "SYSTEM") === "SYSTEM" ? await autoAssignee(tx, input.assigneeRole) : null);
 
   const taskNo = await nextReference(tx, "TSK", "Task");
   // The CREATED event is written with the task, not after it: one round trip
@@ -58,7 +76,7 @@ export async function ensureTask(tx: Tx, input: TaskInput) {
       purpose: input.purpose,
       title: input.title,
       assigneeRole: input.assigneeRole,
-      assigneeStaffId: input.assigneeStaffId ?? null,
+      assigneeStaffId,
       dueAt: input.dueAt,
       urgent: input.urgent ?? false,
       decision: input.decision ?? false,
