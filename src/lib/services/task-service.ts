@@ -5,7 +5,7 @@
 import type { StaffRole, TaskStatus } from "@prisma/client";
 import { db } from "@/lib/db";
 import { projectLabel } from "@/lib/utils";
-import { nextDue, type TaskSubject } from "@/lib/tasks";
+import { nextDue, taskFilter, type TaskFilter, type TaskSubject } from "@/lib/tasks";
 import { lockKey, nextReference, type Tx } from "./command";
 
 export type TaskInput = {
@@ -28,16 +28,19 @@ export type TaskInput = {
 
 /**
  * Owner, 21 Dec 2026 — the staff member MD picked under Administration → Roles
- * for this job's automatic work, while they are Active and still in the job.
- * Null leaves the work with the whole team.
+ * for this job's automatic work of this Task List type, else for "ALL" its
+ * other types — while they are Active and still in the job. Null leaves the
+ * work with the whole team.
  */
-export async function autoAssignee(tx: Tx, role: StaffRole): Promise<string | null> {
-  const row = await tx.roleAutoAssignee.findUnique({
-    where: { role },
-    select: { staffAccount: { select: { id: true, role: true, status: true } } },
+export async function autoAssignee(tx: Tx, role: StaffRole, taskType: TaskFilter): Promise<string | null> {
+  const rows = await tx.roleAutoAssignee.findMany({
+    where: { role, taskType: { in: [taskType, "ALL"] } },
+    select: { taskType: true, staffAccount: { select: { id: true, role: true, status: true } } },
   });
-  const staff = row?.staffAccount;
-  return staff && staff.status === "ACTIVE" && staff.role === role ? staff.id : null;
+  const usable = (type: string) =>
+    rows.find((r) => r.taskType === type && r.staffAccount.status === "ACTIVE" && r.staffAccount.role === role)
+      ?.staffAccount.id;
+  return usable(taskType) ?? usable("ALL") ?? null;
 }
 
 /**
@@ -61,7 +64,7 @@ export async function ensureTask(tx: Tx, input: TaskInput) {
   // A system task with no one named goes to the job's chosen person, if any.
   const assigneeStaffId =
     input.assigneeStaffId ??
-    ((input.origin ?? "SYSTEM") === "SYSTEM" ? await autoAssignee(tx, input.assigneeRole) : null);
+    ((input.origin ?? "SYSTEM") === "SYSTEM" ? await autoAssignee(tx, input.assigneeRole, taskFilter(input)) : null);
 
   const taskNo = await nextReference(tx, "TSK", "Task");
   // The CREATED event is written with the task, not after it: one round trip

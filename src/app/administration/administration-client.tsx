@@ -21,7 +21,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { formatIst } from "@/lib/tasks";
+import { TASK_FILTERS, formatIst } from "@/lib/tasks";
 import {
   ACTION_GROUPS,
   ACTION_LABELS,
@@ -133,8 +133,8 @@ export default function AdministrationClient(props: {
   canRevealIdentity: boolean;
   /** Each job's starting ticks: MD's saved set, else the built-in one. */
   roleStarts: Record<StaffRole, string[]>;
-  /** Job → the staff account its automatic tasks and new Enquiries go to. */
-  autoAssignees: Partial<Record<StaffRole, string>>;
+  /** "ROLE:taskType" → the staff account that job's automatic tasks of that type go to. */
+  autoAssignees: Record<string, string>;
   staff: StaffRowView[];
   queuedTasks: QueuedTaskView[];
   queuedEnquiries: QueuedEnquiryView[];
@@ -985,25 +985,28 @@ function DecideMergeModal({
 /* --------------------------------------------------------------- roles */
 
 const AUTO_ASSIGN_ROLES: StaffRole[] = ["CRM", "ACCOUNTS"];
+/** "ALL" first, then each Task List type that can be raised automatically. */
+const AUTO_ASSIGN_TYPES = ["ALL", ...TASK_FILTERS.filter((type) => type !== "Manual")];
 
 /**
- * Owner, 21 Dec 2026 — who a job's automatic tasks and new Enquiries go to:
- * one chosen person, or the whole team as before. Saves on change.
+ * Owner, 21 Dec 2026 — who a job's automatic tasks of each type and new
+ * Enquiries go to: one chosen person, or the whole team as before. A type
+ * left blank follows "All other tasks". Saves on change.
  */
 function AutoAssignCard({
   autoAssignees,
   staff,
   onResult,
 }: {
-  autoAssignees: Partial<Record<StaffRole, string>>;
+  autoAssignees: Record<string, string>;
   staff: StaffRowView[];
   onResult: (result: ActionResult) => void;
 }) {
   const [busy, setBusy] = React.useState(false);
 
-  async function change(role: StaffRole, staffAccountId: string) {
+  async function change(role: StaffRole, taskType: string, staffAccountId: string) {
     setBusy(true);
-    onResult(await setAutoAssigneeAction(role, staffAccountId, newKey()));
+    onResult(await setAutoAssigneeAction(role, taskType, staffAccountId, newKey()));
     setBusy(false);
   }
 
@@ -1012,33 +1015,53 @@ function AutoAssignCard({
       <div>
         <h2 className="text-sm font-semibold">Automatic tasks go to</h2>
         <p className="text-[11px] text-muted-foreground">
-          New automatic tasks and Enquiries of each job go to this person. Tasks already open stay
-          where they are.
+          Pick who gets each type of automatic task. A type left on &quot;Same as All other
+          tasks&quot; follows the first row. Tasks already open stay where they are.
         </p>
       </div>
-      <div className="flex flex-wrap gap-4">
-        {AUTO_ASSIGN_ROLES.map((role) => {
-          const options = staff.filter((s) => s.role === role && s.status === "ACTIVE");
-          const current = options.some((s) => s.id === autoAssignees[role]) ? autoAssignees[role]! : "";
-          return (
-            <label key={role} className="flex items-center gap-2 text-xs">
-              <span className="font-medium">{role}</span>
-              <select
-                className="h-8 rounded-lg border border-input bg-card px-2 text-xs"
-                value={current}
-                disabled={busy}
-                onChange={(e) => change(role, e.target.value)}
-              >
-                <option value="">Whole {role} team (Unassigned)</option>
-                {options.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name} · {s.staffAccountId}
-                  </option>
-                ))}
-              </select>
-            </label>
-          );
-        })}
+      <div className="overflow-x-auto">
+        <table className="text-left text-xs">
+          <thead className="text-muted-foreground">
+            <tr>
+              <th className="py-1.5 pr-3 font-medium">Task type</th>
+              {AUTO_ASSIGN_ROLES.map((role) => (
+                <th key={role} className="px-2 py-1.5 font-medium">{role}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {AUTO_ASSIGN_TYPES.map((taskType) => (
+              <tr key={taskType} className="border-t border-border/40">
+                <td className="py-1 pr-3 font-medium">{taskType === "ALL" ? "All other tasks" : taskType}</td>
+                {AUTO_ASSIGN_ROLES.map((role) => {
+                  const options = staff.filter((s) => s.role === role && s.status === "ACTIVE");
+                  const saved = autoAssignees[`${role}:${taskType}`];
+                  const current = options.some((s) => s.id === saved) ? saved : "";
+                  return (
+                    <td key={role} className="px-2 py-1">
+                      <select
+                        aria-label={`${role}: ${taskType === "ALL" ? "All other tasks" : taskType}`}
+                        className="h-8 w-56 rounded-lg border border-input bg-card px-2 text-xs"
+                        value={current}
+                        disabled={busy}
+                        onChange={(e) => change(role, taskType, e.target.value)}
+                      >
+                        <option value="">
+                          {taskType === "ALL" ? `Whole ${role} team (Unassigned)` : "Same as All other tasks"}
+                        </option>
+                        {options.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name} · {s.staffAccountId}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </Card>
   );
