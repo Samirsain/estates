@@ -332,15 +332,19 @@ model RolePermission {
   updatedAt    DateTime  @updatedAt
 }
 
-/// Owner, 21 Dec 2026 — the one staff member a job's automatic tasks and new
-/// Enquiries go to (Administration → Roles). No row: the whole team, as before.
+/// Owner, 21 Dec 2026 — the staff member a job's automatic tasks and new
+/// Enquiries go to (Administration → Roles), per Task List type (TASK_FILTERS)
+/// or "ALL" for every other type. No row: the whole team, as before.
 /// Read only while that account is Active and still in the job.
 model RoleAutoAssignee {
-  role           StaffRole    @id
+  role           StaffRole
+  taskType       String       @default("ALL")
   staffAccountId String
   staffAccount   StaffAccount @relation(fields: [staffAccountId], references: [id], onDelete: Cascade)
   updatedByRef   String
   updatedAt      DateTime     @updatedAt
+
+  @@id([role, taskType])
 }
 
 model StaffAccount {

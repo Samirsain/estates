@@ -52,7 +52,7 @@ export default async function AdministrationPage() {
       : Promise.resolve([]),
     db.city.findMany({ orderBy: { name: "asc" } }),
     db.rolePermission.findMany(),
-    db.roleAutoAssignee.findMany({ select: { role: true, staffAccountId: true } }),
+    db.roleAutoAssignee.findMany({ select: { role: true, taskType: true, staffAccountId: true } }),
   ]);
   const roleStarts = Object.fromEntries(
     STAFF_ROLES.map((role) => [
@@ -72,7 +72,7 @@ export default async function AdministrationPage() {
       canManagePermissions={can(actor.role, "ROLE_PERMISSION_MANAGE", actor.extraPermissions)}
       canRevealIdentity={canViewField(actor.role, "AADHAAR_FULL")}
       roleStarts={roleStarts}
-      autoAssignees={Object.fromEntries(autoAssignees.map((row) => [row.role, row.staffAccountId]))}
+      autoAssignees={Object.fromEntries(autoAssignees.map((row) => [`${row.role}:${row.taskType}`, row.staffAccountId]))}
       staff={staff.map((account) => ({
         id: account.id,
         staffAccountId: account.staffAccountId,
