@@ -69,14 +69,17 @@ export default function CustomersClient({
   const router = useRouter();
   const [search, setSearch] = React.useState("");
   const [sortBy, setSortBy] = React.useState<keyof typeof SORTS>("customerId");
+  const [cityFilter, setCityFilter] = React.useState("ALL");
+  const cities = [...new Set(rows.map((r) => r.city))].sort();
 
   const visible = rows
     .filter(
       (r) =>
-        search.trim() === "" ||
-        `${r.customerId} ${r.name} ${r.city} ${r.project ?? ""} ${r.plotNumber ?? ""}`
-          .toLowerCase()
-          .includes(search.trim().toLowerCase())
+        (cityFilter === "ALL" || r.city === cityFilter) &&
+        (search.trim() === "" ||
+          `${r.customerId} ${r.name} ${r.city} ${r.project ?? ""} ${r.plotNumber ?? ""}`
+            .toLowerCase()
+            .includes(search.trim().toLowerCase()))
     )
     // filter() already returned a fresh array, so sorting it in place is safe.
     .sort((a, b) => {
@@ -96,7 +99,12 @@ export default function CustomersClient({
           height (min-h-9 holds the line a header button would), one grid. */}
       <div className="mx-auto max-w-6xl space-y-4">
         <header className="flex min-h-9 flex-wrap items-end justify-between gap-3">
-          <h1 className="text-2xl font-bold tracking-tight">Customers</h1>
+          <h1 className="text-2xl font-bold tracking-tight">
+            Customers{" "}
+            <span className="text-base font-medium text-muted-foreground">
+              {visible.length === rows.length ? `(${rows.length})` : `(${visible.length} of ${rows.length})`}
+            </span>
+          </h1>
         </header>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -115,6 +123,19 @@ export default function CustomersClient({
                 </option>
               ))}
             </optgroup>
+          </select>
+          <select
+            className={filterClass}
+            value={cityFilter}
+            onChange={(e) => setCityFilter(e.target.value)}
+            aria-label="Filter by city"
+          >
+            <option value="ALL">All cities</option>
+            {cities.map((city) => (
+              <option key={city} value={city}>
+                {city}
+              </option>
+            ))}
           </select>
           <Input
             className="h-9 w-80"
