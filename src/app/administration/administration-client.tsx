@@ -21,7 +21,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { TASK_FILTERS, formatIst } from "@/lib/tasks";
+import { AUTO_TASKS, formatIst } from "@/lib/tasks";
 import {
   ACTION_GROUPS,
   ACTION_LABELS,
@@ -984,14 +984,12 @@ function DecideMergeModal({
 
 /* --------------------------------------------------------------- roles */
 
-const AUTO_ASSIGN_ROLES: StaffRole[] = ["CRM", "ACCOUNTS"];
-/** "ALL" first, then each Task List type that can be raised automatically. */
-const AUTO_ASSIGN_TYPES = ["ALL", ...TASK_FILTERS.filter((type) => type !== "Manual")];
+const AUTO_ASSIGN_ROLES = ["CRM", "ACCOUNTS"] as const;
 
 /**
- * Owner, 21 Dec 2026 — who a job's automatic tasks of each type and new
- * Enquiries go to: one chosen person, or the whole team as before. A type
- * left blank follows "All other tasks". Saves on change.
+ * Owner, 21 Dec 2026 — who gets each automatic task a job actually raises
+ * (AUTO_TASKS): one chosen person, or the whole team as before. A task left
+ * on "Same as All other tasks" follows the first line. Saves on change.
  */
 function AutoAssignCard({
   autoAssignees,
@@ -1011,57 +1009,58 @@ function AutoAssignCard({
   }
 
   return (
-    <Card className="mb-3 space-y-2 p-3">
+    <Card className="mb-3 space-y-3 p-3">
       <div>
         <h2 className="text-sm font-semibold">Automatic tasks go to</h2>
         <p className="text-[11px] text-muted-foreground">
-          Pick who gets each type of automatic task. A type left on &quot;Same as All other
-          tasks&quot; follows the first row. Tasks already open stay where they are.
+          Pick who gets each automatic task. A task left on &quot;Same as All other tasks&quot;
+          follows the first line. Tasks already open stay where they are.
         </p>
       </div>
-      <div className="overflow-x-auto">
-        <table className="text-left text-xs">
-          <thead className="text-muted-foreground">
-            <tr>
-              <th className="py-1.5 pr-3 font-medium">Task type</th>
-              {AUTO_ASSIGN_ROLES.map((role) => (
-                <th key={role} className="px-2 py-1.5 font-medium">{role}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {AUTO_ASSIGN_TYPES.map((taskType) => (
-              <tr key={taskType} className="border-t border-border/40">
-                <td className="py-1 pr-3 font-medium">{taskType === "ALL" ? "All other tasks" : taskType}</td>
-                {AUTO_ASSIGN_ROLES.map((role) => {
-                  const options = staff.filter((s) => s.role === role && s.status === "ACTIVE");
-                  const saved = autoAssignees[`${role}:${taskType}`];
+      <div className="grid gap-4 lg:grid-cols-2">
+        {AUTO_ASSIGN_ROLES.map((role) => {
+          const options = staff.filter((s) => s.role === role && s.status === "ACTIVE");
+          const lines = [{ purpose: "ALL", label: `All other ${role} tasks` }, ...AUTO_TASKS[role]];
+          return (
+            <table key={role} className="w-full self-start text-left text-xs">
+              <thead className="text-muted-foreground">
+                <tr>
+                  <th className="py-1.5 pr-3 font-medium">{role} task</th>
+                  <th className="py-1.5 font-medium">Goes to</th>
+                </tr>
+              </thead>
+              <tbody>
+                {lines.map(({ purpose, label }) => {
+                  const saved = autoAssignees[`${role}:${purpose}`];
                   const current = options.some((s) => s.id === saved) ? saved : "";
                   return (
-                    <td key={role} className="px-2 py-1">
-                      <select
-                        aria-label={`${role}: ${taskType === "ALL" ? "All other tasks" : taskType}`}
-                        className="h-8 w-56 rounded-lg border border-input bg-card px-2 text-xs"
-                        value={current}
-                        disabled={busy}
-                        onChange={(e) => change(role, taskType, e.target.value)}
-                      >
-                        <option value="">
-                          {taskType === "ALL" ? `Whole ${role} team (Unassigned)` : "Same as All other tasks"}
-                        </option>
-                        {options.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.name} · {s.staffAccountId}
+                    <tr key={purpose} className="border-t border-border/40">
+                      <td className={`py-1 pr-3 ${purpose === "ALL" ? "font-semibold" : ""}`}>{label}</td>
+                      <td className="py-1">
+                        <select
+                          aria-label={`${label}: goes to`}
+                          className="h-8 w-full min-w-48 rounded-lg border border-input bg-card px-2 text-xs"
+                          value={current}
+                          disabled={busy}
+                          onChange={(e) => change(role, purpose, e.target.value)}
+                        >
+                          <option value="">
+                            {purpose === "ALL" ? `Whole ${role} team (Unassigned)` : "Same as All other tasks"}
                           </option>
-                        ))}
-                      </select>
-                    </td>
+                          {options.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.name} · {s.staffAccountId}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                    </tr>
                   );
                 })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+              </tbody>
+            </table>
+          );
+        })}
       </div>
     </Card>
   );

@@ -23,7 +23,7 @@ import { hashPassword, oneTimePassword, validatePassword } from "@/lib/security/
 import { decryptSensitive, maskAadhaar, maskMobile } from "@/lib/security/identity";
 import { isValidEmail, isValidMobile, normaliseMobile } from "@/lib/domain/land-inquiry";
 import { recordAudit } from "@/lib/security/audit";
-import { TASK_FILTERS } from "@/lib/tasks";
+import { AUTO_TASKS } from "@/lib/tasks";
 import { CommandError, blocked, runCommand, type Tx } from "@/lib/services/command";
 import { disableStaffAccount, openWorkFor, reassignWork, refuseMdTarget } from "@/lib/services/admin-service";
 import { decidePersonMerge, requestPersonMerge } from "@/lib/services/merge-service";
@@ -728,15 +728,11 @@ export async function setRolePermissionsAction(
   }
 }
 
-/** Jobs whose automatic work can go to one chosen person (owner, 21 Dec 2026). */
-const AUTO_ASSIGN_ROLES: StaffRole[] = ["CRM", "ACCOUNTS"];
-/** "ALL" or a Task List type; Manual tasks are typed in by a person, never automatic. */
-const AUTO_ASSIGN_TYPES: string[] = ["ALL", ...TASK_FILTERS.filter((type) => type !== "Manual")];
 
 /**
  * Administration → Roles (owner, 21 Dec 2026) — the staff member a job's
- * automatic tasks of one Task List type (or "ALL" other types) and new
- * Enquiries go to. Blank removes the choice: that type follows "ALL", and
+ * automatic task of one purpose (AUTO_TASKS, or "ALL" the others) and new
+ * Enquiries go to. Blank removes the choice: that task follows "ALL", and
  * "ALL" goes back to the team. Only new work follows; open tasks stay put.
  */
 export async function setAutoAssigneeAction(
@@ -746,9 +742,10 @@ export async function setAutoAssigneeAction(
   key: string
 ): Promise<ActionResult> {
   const actor = await requireStaff("ROLE_PERMISSION_MANAGE");
-  if (!AUTO_ASSIGN_ROLES.includes(role)) return { ok: false, error: `${role} work cannot be given to one person.` };
-  if (!AUTO_ASSIGN_TYPES.includes(taskType)) return { ok: false, error: `Not a task type: ${taskType}.` };
-  const what = taskType === "ALL" ? `${role} tasks` : `${role} ${taskType} tasks`;
+  if (role !== "CRM" && role !== "ACCOUNTS") return { ok: false, error: `${role} work cannot be given to one person.` };
+  const task = AUTO_TASKS[role].find((t) => t.purpose === taskType);
+  if (taskType !== "ALL" && !task) return { ok: false, error: `Not an automatic ${role} task: ${taskType}.` };
+  const what = task ? `"${task.label}" tasks` : `other ${role} tasks`;
 
   try {
     const result = await runCommand<{ to: string }>(

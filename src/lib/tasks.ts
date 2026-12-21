@@ -549,6 +549,42 @@ export function reviseGroup(task: { purpose: string; decision?: boolean | null }
   return REVISE_GROUP_OF[task.purpose] ?? "MANUAL";
 }
 
+/**
+ * Owner, 21 Dec 2026 — the automatic tasks each job actually gets, by purpose,
+ * as the services raise them (ensureTask callers). Administration → Roles picks
+ * a staff member per line; a purpose missing here follows "All other tasks".
+ * Keep in step when a service starts raising a new CRM or ACCOUNTS task.
+ */
+export const AUTO_TASKS: Record<"CRM" | "ACCOUNTS", readonly { purpose: string; label: string }[]> = {
+  CRM: [
+    { purpose: "ENQUIRY_FOLLOW_UP", label: "Enquiry Follow-Up (new Enquiries too)" },
+    { purpose: "PAYMENT_FOLLOW_UP", label: "Payment Follow-Up" },
+    { purpose: "FINAL_BUYER_DETAILS", label: "Complete Customer Details" },
+    { purpose: "ALLOTMENT_REGISTRY", label: "Prepare Allotment / Registry" },
+    { purpose: "BUYBACK_PAPERS", label: "Buyback — Collect Allotment / Registry" },
+    { purpose: "TRIP_REWARD_FULFILMENT", label: "Reward Earned" },
+    { purpose: "RERA_EXPIRY", label: "RERA Registration Expiring" },
+    { purpose: "DEACTIVATED_MEMBER_REQUEST_REVIEW", label: "Plot Hold by Deactivated Member" },
+  ],
+  ACCOUNTS: [
+    { purpose: "BOOKING_REVIEW", label: "Verify — Booking Payment" },
+    { purpose: "PAYMENT_SCHEDULE_REVIEW", label: "Verify — Payment Schedule" },
+    { purpose: "REFUND_REVIEW", label: "Verify — Refund" },
+    { purpose: "PRIMARY_CUSTOMER_CHANGE_REVIEW", label: "Verify — Primary Customer Change" },
+    { purpose: "CHANGE_PLOT_REVIEW", label: "Verify — Change Plot" },
+    { purpose: "ACQUISITION_REVIEW", label: "Verify — Buyback/Resale" },
+    { purpose: "COMMISSION_PAYMENT", label: "Verify — Commission Paid" },
+    { purpose: "PAYMENT_GIVEN_FOLLOW_UP", label: "Payment Given Follow-Up" },
+    { purpose: "RECOVERY_FOLLOW_UP", label: "Recovery Follow-Up" },
+    { purpose: "BANK_VERIFICATION", label: "Check Joint Bank Account" },
+    { purpose: "RECOVERY_CIRCUMVENTION_REVIEW", label: "Check Recovery Link" },
+    { purpose: "ACCOUNTS_ADJUSTMENT", label: "Paid Commission Conflict" },
+    { purpose: "COMMISSION_CONFLICT", label: "Commission Conflict — Correct Sold By" },
+    { purpose: "BUYBACK_UNWIND_REVIEW", label: "Reward Review — Buyback Unwind" },
+    { purpose: "BUYBACK_COMMISSION_REVIEW", label: "Reward Review — Approved Buyback" },
+  ],
+};
+
 /** The Task List's Task filter (owner, 3 Nov 2026): a few types, not one per
  *  title. Built on the Revise groups; Verify splits off the other decisions.
  *  Follow-Up reads Payment Follow-Up (owner, 3 Nov); Enquiry stands apart. */

@@ -333,8 +333,8 @@ model RolePermission {
 }
 
 /// Owner, 21 Dec 2026 — the staff member a job's automatic tasks and new
-/// Enquiries go to (Administration → Roles), per Task List type (TASK_FILTERS)
-/// or "ALL" for every other type. No row: the whole team, as before.
+/// Enquiries go to (Administration → Roles), per task purpose (AUTO_TASKS in
+/// lib/tasks.ts) or "ALL" for every other task. No row: the whole team.
 /// Read only while that account is Active and still in the job.
 model RoleAutoAssignee {
   role           StaffRole
