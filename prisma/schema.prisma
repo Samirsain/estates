@@ -332,6 +332,17 @@ model RolePermission {
   updatedAt    DateTime  @updatedAt
 }
 
+/// Owner, 21 Dec 2026 — the one staff member a job's automatic tasks and new
+/// Enquiries go to (Administration → Roles). No row: the whole team, as before.
+/// Read only while that account is Active and still in the job.
+model RoleAutoAssignee {
+  role           StaffRole    @id
+  staffAccountId String
+  staffAccount   StaffAccount @relation(fields: [staffAccountId], references: [id], onDelete: Cascade)
+  updatedByRef   String
+  updatedAt      DateTime     @updatedAt
+}
+
 model StaffAccount {
   id             String @id @default(uuid())
   /// The User ID (owner, 11 Nov 2026): what the person signs in with, what
@@ -371,6 +382,7 @@ model StaffAccount {
   assignedLandInquiries LandInquiry[] @relation("LandInquiryAssignee")
   paymentCalculatorGate PaymentCalculatorGate?
   paymentCalculatorPasskeys PaymentCalculatorPasskey[]
+  autoAssignRoles       RoleAutoAssignee[]
 
   @@index([role, status])
 }

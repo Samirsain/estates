@@ -727,6 +727,70 @@ export async function setRolePermissionsAction(
   }
 }
 
+/** Jobs whose automatic work can go to one chosen person (owner, 21 Dec 2026). */
+const AUTO_ASSIGN_ROLES: StaffRole[] = ["CRM", "ACCOUNTS"];
+
+/**
+ * Administration → Roles (owner, 21 Dec 2026) — the one staff member a job's
+ * automatic tasks and new Enquiries go to. Blank puts them back with the team.
+ * Only new work follows the choice; open tasks stay where they are.
+ */
+export async function setAutoAssigneeAction(
+  role: StaffRole,
+  staffAccountId: string,
+  key: string
+): Promise<ActionResult> {
+  const actor = await requireStaff("ROLE_PERMISSION_MANAGE");
+  if (!AUTO_ASSIGN_ROLES.includes(role)) return { ok: false, error: `${role} work cannot be given to one person.` };
+
+  try {
+    const result = await runCommand<{ to: string }>(
+      {
+        idempotencyKey: key,
+        operation: "ROLE_AUTO_ASSIGNEE_SET",
+        actorRef: actor.staffAccountId,
+        actorRole: actor.role,
+        payload: { role, staffAccountId },
+      },
+      async (tx) => {
+        const before = await tx.roleAutoAssignee.findUnique({
+          where: { role },
+          select: { staffAccount: { select: { staffAccountId: true } } },
+        });
+        let to = `the whole ${role} team`;
+        if (staffAccountId) {
+          const staff = await tx.staffAccount.findUnique({ where: { id: staffAccountId } });
+          if (!staff || staff.status !== "ACTIVE" || staff.role !== role) {
+            blocked(`Pick an Active ${role} staff member.`);
+          }
+          await tx.roleAutoAssignee.upsert({
+            where: { role },
+            create: { role, staffAccountId, updatedByRef: actor.staffAccountId },
+            update: { staffAccountId, updatedByRef: actor.staffAccountId },
+          });
+          to = staff.staffAccountId;
+        } else {
+          await tx.roleAutoAssignee.deleteMany({ where: { role } });
+        }
+        return {
+          result: { to },
+          audit: {
+            entity: "RoleAutoAssignee",
+            entityId: role,
+            action: "ROLE_AUTO_ASSIGNEE_SET",
+            before: { staff: before?.staffAccount.staffAccountId ?? null },
+            after: { staff: staffAccountId ? to : null },
+          },
+        };
+      }
+    );
+    refresh();
+    return { ok: true, message: `New automatic ${role} tasks and Enquiries now go to ${result.to}.` };
+  } catch (error) {
+    return toResult(error);
+  }
+}
+
 /**
  * PRD §17.1 — the recovery path for a forgotten password. Admin or MD sets a
  * new password, every existing session dies, and the holder changes it at next

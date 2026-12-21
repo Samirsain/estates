@@ -6,7 +6,7 @@ import { formatIst, istDay } from "@/lib/tasks";
 import { FOLLOW_UP_OUTCOME_LABEL, validateSource } from "@/lib/domain/enquiry";
 import { isValidMobile, normaliseMobile } from "@/lib/domain/land-inquiry";
 import { blocked, nextReference, runCommand, type Tx } from "./command";
-import { completeTask, ensureTask, reviseTask } from "./task-service";
+import { autoAssignee, completeTask, ensureTask, reviseTask } from "./task-service";
 
 export const ENQUIRY_FOLLOW_UP_PURPOSE = "ENQUIRY_FOLLOW_UP";
 
@@ -199,6 +199,8 @@ export async function createEnquiry(input: CreateEnquiryInput) {
         );
       }
 
+      // Owner, 21 Dec 2026 — no one named: the job's chosen person, else the team.
+      const assignedStaffId = input.assignedStaffId ?? (await autoAssignee(tx, input.assigneeRole));
       const enquiryNo = await nextReference(tx, "ENQ", "Enquiry");
       const person = await tx.person.findUniqueOrThrow({ where: { id: personId } });
       const project = await tx.project.findUniqueOrThrow({ where: { id: input.projectId } });
@@ -213,7 +215,7 @@ export async function createEnquiry(input: CreateEnquiryInput) {
           source: input.source,
           sourceMemberId: input.sourceMemberId ?? null,
           sourceCustomerId: input.sourceCustomerId ?? null,
-          assignedStaffId: input.assignedStaffId,
+          assignedStaffId,
           remark: input.remark,
         },
       });
@@ -229,7 +231,7 @@ export async function createEnquiry(input: CreateEnquiryInput) {
         purpose: ENQUIRY_FOLLOW_UP_PURPOSE,
         title: "Enquiry Follow-Up",
         assigneeRole: input.assigneeRole,
-        assigneeStaffId: input.assignedStaffId,
+        assigneeStaffId: assignedStaffId,
         dueAt: input.nextFollowUpAt,
         latestResult: input.remark ?? "New Enquiry",
       });

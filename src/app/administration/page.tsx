@@ -26,7 +26,7 @@ export default async function AdministrationPage() {
   // outside people and stay masked wherever they appear.
   const canSeeStaffContact = can(actor.role, "STAFF_MANAGE", actor.extraPermissions);
 
-  const [staff, queuedTasks, queuedEnquiries, merges, recentAudit, cities, savedRoles] = await Promise.all([
+  const [staff, queuedTasks, queuedEnquiries, merges, recentAudit, cities, savedRoles, autoAssignees] = await Promise.all([
     db.staffAccount.findMany({
       include: { person: true, _count: { select: { assignedTasks: { where: { status: "PENDING" } }, assignedEnquiries: { where: { status: "ACTIVE" } } } } },
       orderBy: [{ status: "asc" }, { staffAccountId: "asc" }],
@@ -52,6 +52,7 @@ export default async function AdministrationPage() {
       : Promise.resolve([]),
     db.city.findMany({ orderBy: { name: "asc" } }),
     db.rolePermission.findMany(),
+    db.roleAutoAssignee.findMany({ select: { role: true, staffAccountId: true } }),
   ]);
   const roleStarts = Object.fromEntries(
     STAFF_ROLES.map((role) => [
@@ -71,6 +72,7 @@ export default async function AdministrationPage() {
       canManagePermissions={can(actor.role, "ROLE_PERMISSION_MANAGE", actor.extraPermissions)}
       canRevealIdentity={canViewField(actor.role, "AADHAAR_FULL")}
       roleStarts={roleStarts}
+      autoAssignees={Object.fromEntries(autoAssignees.map((row) => [row.role, row.staffAccountId]))}
       staff={staff.map((account) => ({
         id: account.id,
         staffAccountId: account.staffAccountId,

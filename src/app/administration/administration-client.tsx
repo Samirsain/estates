@@ -49,6 +49,7 @@ import {
   changeStaffRoleAction,
   setStaffPermissionsAction,
   setRolePermissionsAction,
+  setAutoAssigneeAction,
   staffDetailAction,
   updateStaffDetailsAction,
   type StaffDetail,
@@ -132,6 +133,8 @@ export default function AdministrationClient(props: {
   canRevealIdentity: boolean;
   /** Each job's starting ticks: MD's saved set, else the built-in one. */
   roleStarts: Record<StaffRole, string[]>;
+  /** Job → the staff account its automatic tasks and new Enquiries go to. */
+  autoAssignees: Partial<Record<StaffRole, string>>;
   staff: StaffRowView[];
   queuedTasks: QueuedTaskView[];
   queuedEnquiries: QueuedEnquiryView[];
@@ -199,6 +202,9 @@ export default function AdministrationClient(props: {
             roleStarts={props.roleStarts}
             onResult={done}
           />
+        )}
+        {tab === "roles" && props.canManagePermissions && (
+          <AutoAssignCard autoAssignees={props.autoAssignees} staff={props.staff} onResult={done} />
         )}
         {tab === "roles" && props.canManagePermissions && (
           <RolesTab
@@ -977,6 +983,66 @@ function DecideMergeModal({
 }
 
 /* --------------------------------------------------------------- roles */
+
+const AUTO_ASSIGN_ROLES: StaffRole[] = ["CRM", "ACCOUNTS"];
+
+/**
+ * Owner, 21 Dec 2026 — who a job's automatic tasks and new Enquiries go to:
+ * one chosen person, or the whole team as before. Saves on change.
+ */
+function AutoAssignCard({
+  autoAssignees,
+  staff,
+  onResult,
+}: {
+  autoAssignees: Partial<Record<StaffRole, string>>;
+  staff: StaffRowView[];
+  onResult: (result: ActionResult) => void;
+}) {
+  const [busy, setBusy] = React.useState(false);
+
+  async function change(role: StaffRole, staffAccountId: string) {
+    setBusy(true);
+    onResult(await setAutoAssigneeAction(role, staffAccountId, newKey()));
+    setBusy(false);
+  }
+
+  return (
+    <Card className="mb-3 space-y-2 p-3">
+      <div>
+        <h2 className="text-sm font-semibold">Automatic tasks go to</h2>
+        <p className="text-[11px] text-muted-foreground">
+          New automatic tasks and Enquiries of each job go to this person. Tasks already open stay
+          where they are.
+        </p>
+      </div>
+      <div className="flex flex-wrap gap-4">
+        {AUTO_ASSIGN_ROLES.map((role) => {
+          const options = staff.filter((s) => s.role === role && s.status === "ACTIVE");
+          const current = options.some((s) => s.id === autoAssignees[role]) ? autoAssignees[role]! : "";
+          return (
+            <label key={role} className="flex items-center gap-2 text-xs">
+              <span className="font-medium">{role}</span>
+              <select
+                className="h-8 rounded-lg border border-input bg-card px-2 text-xs"
+                value={current}
+                disabled={busy}
+                onChange={(e) => change(role, e.target.value)}
+              >
+                <option value="">Whole {role} team (Unassigned)</option>
+                {options.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name} · {s.staffAccountId}
+                  </option>
+                ))}
+              </select>
+            </label>
+          );
+        })}
+      </div>
+    </Card>
+  );
+}
 
 const EDITABLE_ROLES = STAFF_ROLES.filter((role) => role !== "MD");
 
