@@ -200,7 +200,7 @@ export async function createEnquiry(input: CreateEnquiryInput) {
       }
 
       // Owner, 21 Dec 2026 — no one named: the job's chosen person, else the team.
-      const assignedStaffId = input.assignedStaffId ?? (await autoAssignee(tx, input.assigneeRole, "Enquiry Follow-Up"));
+      const assignedStaffId = input.assignedStaffId ?? (await autoAssignee(tx, input.assigneeRole, ENQUIRY_FOLLOW_UP_PURPOSE));
       const enquiryNo = await nextReference(tx, "ENQ", "Enquiry");
       const person = await tx.person.findUniqueOrThrow({ where: { id: personId } });
       const project = await tx.project.findUniqueOrThrow({ where: { id: input.projectId } });
