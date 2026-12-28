@@ -99,7 +99,6 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
   const payKeys = React.useRef(new Map<string, { payload: string; key: string }>());
   const [drafts, setDrafts] = React.useState(() => initialBooking ? [emptyReceipt(1, initialBooking.projectId, initialBooking.id)] : []);
   const [views, setViews] = React.useState<Record<string, CalculatorBookingView>>({});
-  const [active, setActive] = React.useState(1);
   const [busy, setBusy] = React.useState(false);
   const [notice, setNotice] = React.useState("");
   const [reloadErrors, setReloadErrors] = React.useState<Record<string, string>>({});
@@ -124,7 +123,6 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
     return v && !v.tokens && v.status === "BOOKED" && v.activeProcess === "NONE";
   });
   const ready = prepared.filter((row) => row.ready);
-  const selected = projectDrafts.find((row) => row.id === active);
 
   const load = React.useCallback(async (...ids: string[]) => {
     const versions = ids.map((id) => {
@@ -185,14 +183,6 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
   function change(id: number, patch: Partial<ReceiptDraft>) {
     setDrafts((all) => all.map((row) => row.id === id ? { ...row, message: "", ...patch } : row));
   }
-  function appendRow(project: string, bookingId = "") {
-    const id = ++counter.current;
-    const row = emptyReceipt(id, project, bookingId);
-    pendingFocus.current = id;
-    setDrafts((all) => [...all, row]);
-    setActive(id);
-    setNotice("");
-  }
   async function loadCommission(project: string) {
     const [lines, open] = await Promise.all([
       loadProjectCommissionAction(project).catch(() => []),
@@ -245,25 +235,19 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
     setProjectId(id);
     void loadCommission(id);
     setNotice("");
-    const first = drafts.find((row) => row.projectId === id);
-    if (first) { setActive(first.id); return; }
+    if (drafts.some((row) => row.projectId === id)) return;
     // First open: one row per booked plot with payment still pending, in plot order.
     const pending = bookings.filter((b) => b.projectId === id && b.status === "booked")
       .sort((a, b) => a.plot.localeCompare(b.plot, undefined, { numeric: true }));
-    if (!pending.length) {
-      appendRow(id);
-      setNotice("No booked plots with payment pending in this project.");
-      return;
-    }
-    const rows = pending.map((b) => emptyReceipt(++counter.current, id, b.id));
+    // None pending: one open row, so a plot can still be picked.
+    const rows = pending.length ? pending.map((b) => emptyReceipt(++counter.current, id, b.id)) : [emptyReceipt(++counter.current, id, "")];
     setDrafts((all) => [...all, ...rows]);
-    setActive(rows[0].id);
     pendingFocus.current = rows[0].id;
-    void load(...pending.map((b) => b.id));
+    if (pending.length) void load(...pending.map((b) => b.id));
+    else setNotice("No booked plots with payment pending in this project.");
   }
   function selectPlot(id: number, bookingId: string) {
     change(id, emptyReceipt(id, projectId, bookingId));
-    setActive(id);
     void load(bookingId);
   }
   async function record(list: Prepared[]) {
@@ -388,10 +372,7 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
   return (
     <AppShell role={role} actorName={actorName} staffAccountId={staffAccountId}>
       <div className="w-full min-w-0 space-y-4 print:hidden">
-        <header className="flex items-center justify-between gap-3">
-          <h1 className="text-2xl font-semibold uppercase tracking-tight">Payment worksheet</h1>
-          <Button className="uppercase" disabled={busy || !projectId} onClick={() => appendRow(projectId, selected?.bookingId)}>Add row</Button>
-        </header>
+        <h1 className="text-2xl font-semibold uppercase tracking-tight">Payment worksheet</h1>
         <div className="flex flex-wrap items-end gap-x-5 gap-y-2">
           <label className="grid min-w-0 max-w-full gap-1 text-sm font-medium">Project
             <select className={SELECT} disabled={busy || !projects.length} value={projectId} onChange={(e) => selectProject(e.target.value)}>
@@ -415,7 +396,7 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
             <thead className="bg-secondary/60 text-xs uppercase">
               <tr>{COLUMNS.map((title) => <th key={title} scope="col" className="whitespace-nowrap border-b border-r px-3 py-2 font-medium last:border-r-0 last:text-center">{title}</th>)}</tr>
             </thead>
-            <tbody>{!projectDrafts.length && <tr><td colSpan={COLUMNS.length} className="px-3 py-4 text-sm text-muted-foreground">Use Add row to enter a receipt.</td></tr>}{prepared.map((row, index) => {
+            <tbody>{prepared.map((row, index) => {
               const { draft, view: booking } = row;
               const locked = busy || draft.saved || booking?.status !== "BOOKED" || booking.activeProcess !== "NONE";
               const plot = projectBookings.find((option) => option.id === draft.bookingId);
@@ -423,7 +404,7 @@ export default function PaymentCalculatorClient({ role, actorName, staffAccountI
               // A failed Record or load still says why.
               const warning = draft.message || (row.error === PAYMENT_EXCEEDS ? row.error : "") || reloadErrors[draft.bookingId];
               return <React.Fragment key={draft.id}>
-                <tr data-row={draft.id} aria-label={`Receipt row ${index + 1}`} tabIndex={draft.saved ? 0 : undefined} className="border-b" onClick={() => setActive(draft.id)} onFocus={() => setActive(draft.id)} onKeyDown={moveAcrossSheet}>
+                <tr data-row={draft.id} aria-label={`Receipt row ${index + 1}`} tabIndex={draft.saved ? 0 : undefined} className="border-b" onKeyDown={moveAcrossSheet}>
                   <td data-sheet-cell className={CELL}>
                     {draft.bookingId ? plot && <PlotLabel plot={plot} /> :
                       <PlotPicker bookings={projectBookings} busy={busy} choose={(id) => selectPlot(draft.id, id)} />}
