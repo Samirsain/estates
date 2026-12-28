@@ -651,16 +651,16 @@ function CreateEnquiryDialog({
 
           {/* Owner, 15 Oct 2026 — one list: each Plot type of the Project, and
               under it that type's Plots. Pick the type, or a Plot under it.
-              No General, no Custom. */}
-          <Field label="Plot Type / Plot">
+              No General, no Custom. 28 Dec 2026 — optional: a Project and
+              Enquiry For are enough, and the list then shows General. */}
+          <Field label="Plot Type / Plot (optional)">
             <select
               className={inputClass}
-              required
               disabled={!projectId}
               value={plotChoice}
               onChange={(e) => setPlotChoice(e.target.value)}
             >
-              <option value="" disabled>
+              <option value="">
                 {projectId ? "Select a Plot Type or a Plot" : "Select a Project first"}
               </option>
               {/* Every type first, each one pickable on its own… */}
