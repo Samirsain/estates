@@ -4,7 +4,7 @@
 
 import React from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Eye, History, KeyRound, Merge, MoreHorizontal, Plus, ShieldCheck, ShieldOff, Trash2, UserCheck, UserPlus } from "lucide-react";
+import { AlertTriangle, Eye, KeyRound, Merge, MoreHorizontal, ShieldCheck, ShieldOff, Trash2, UserCheck, UserPlus } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -21,7 +21,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { AUTO_TASKS, formatIst } from "@/lib/tasks";
+import { AUTO_TASKS, formatIst, openWorkText, plainWords } from "@/lib/tasks";
 import {
   ACTION_GROUPS,
   ACTION_LABELS,
@@ -122,6 +122,9 @@ export type AuditView = {
 
 const newKey = () => `admin-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
+/** "ACCOUNTS" → "Accounts": the name ROLE_LABELS opens with. */
+const roleName = (role: StaffRole) => ROLE_LABELS[role].split(" — ")[0];
+
 export default function AdministrationClient(props: {
   role: StaffRole;
   actorName: string;
@@ -149,6 +152,7 @@ export default function AdministrationClient(props: {
   const [result, setResult] = React.useState<ActionResult | null>(null);
 
   const queueSize = props.queuedTasks.length + props.queuedEnquiries.length;
+  const pendingMerges = props.merges.filter((m) => m.status === "PENDING").length;
 
   function done(outcome: ActionResult) {
     setResult(outcome);
@@ -158,15 +162,11 @@ export default function AdministrationClient(props: {
   return (
     <AppShell role={props.role} actorName={props.actorName} staffAccountId={props.staffAccountId}>
       <div className="space-y-4">
-        <div>
-          <h1 className="text-xl font-semibold">Administration</h1>
-          <p className="text-xs text-muted-foreground">
-            Staff status, Roles, the Unassigned Review queue, Person Merge, Cities and Activity History.
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold">Administration</h1>
 
         {result && (
           <Card
+            role={result.ok ? "status" : "alert"}
             className={`p-4 text-sm ${
               result.ok ? "border-emerald-500/40 text-emerald-700" : "border-red-500/40 text-red-700"
             }`}
@@ -175,15 +175,22 @@ export default function AdministrationClient(props: {
           </Card>
         )}
 
-        <Tabs value={tab} onValueChange={setTab}>
+        <Tabs
+          value={tab}
+          onValueChange={(next) => {
+            setTab(next);
+            setResult(null);
+          }}
+          className="overflow-x-auto"
+        >
           <TabsList>
             <TabsTrigger value="staff">Staff ({props.staff.length})</TabsTrigger>
             {props.canManagePermissions && <TabsTrigger value="roles">Roles</TabsTrigger>}
             <TabsTrigger value="queue">
-              Unassigned Review{queueSize ? ` (${queueSize})` : ""}
+              Unassigned Work{queueSize ? ` (${queueSize})` : ""}
             </TabsTrigger>
             <TabsTrigger value="merge">
-              Person Merge ({props.merges.filter((m) => m.status === "PENDING").length})
+              Merge Duplicates{pendingMerges ? ` (${pendingMerges})` : ""}
             </TabsTrigger>
             <TabsTrigger value="identity">Aadhaar / PAN</TabsTrigger>
             <TabsTrigger value="cities">Cities ({props.cities.length})</TabsTrigger>
@@ -273,22 +280,22 @@ function StaffTab({
   const [creating, setCreating] = React.useState(false);
 
   return (
-    <Card className="space-y-2 p-3">
-      <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold">Staff accounts</h2>
+    <Card className="space-y-2 p-4">
+      <div className="flex justify-end">
         <Button size="sm" onClick={() => setCreating(true)}>
-          <UserPlus className="mr-2 h-3.5 w-3.5" /> Create account
+          <UserPlus className="mr-2 h-3.5 w-3.5" /> Add staff
         </Button>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-left text-xs">
           <thead className="text-muted-foreground">
             <tr>
-              <th className="py-1.5 pr-3 font-medium">Account</th>
+              <th className="py-1.5 pr-3 font-medium">Name</th>
               <th className="py-1.5 pr-3 font-medium">Role</th>
               <th className="py-1.5 pr-3 font-medium">Status</th>
-              <th className="py-1.5 pr-3 font-medium">Open work</th>
-              <th className="py-1.5 pr-3 font-medium">Last login</th>
+              {/* On a phone these two are under View details, so ⋯ stays in reach. */}
+              <th className="hidden py-1.5 pr-3 font-medium sm:table-cell">Open work</th>
+              <th className="hidden py-1.5 pr-3 font-medium sm:table-cell">Last login</th>
               <th className="py-1.5 pl-2"></th>
             </tr>
           </thead>
@@ -299,16 +306,16 @@ function StaffTab({
                   <button
                     type="button"
                     onClick={() => setViewing(row)}
-                    className="font-medium text-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                    className="text-left font-medium text-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
                   >
                     {row.name}
                   </button>
                   <div className="text-muted-foreground">
-                    {row.staffAccountId} · {row.mobileMasked}
+                    <span className="whitespace-nowrap">{row.staffAccountId}</span> · {row.mobileMasked}
                     {row.city && ` · ${row.city}`}
                   </div>
                 </td>
-                <td className="py-1.5 pr-3">{row.role}</td>
+                <td className="py-1.5 pr-3">{roleName(row.role)}</td>
                 <td className="py-1.5 pr-3">
                   {row.status === "ACTIVE" ? (
                     <Badge variant="secondary">Active</Badge>
@@ -323,12 +330,9 @@ function StaffTab({
                     </div>
                   )}
                 </td>
-                <td className="py-1.5 pr-3">
-                  {row.openTasks} task(s), {row.openEnquiries} enquiry(ies)
-                </td>
-                <td className="py-1.5 pr-3">
+                <td className="hidden py-1.5 pr-3 sm:table-cell">{openWorkText(row.openTasks, row.openEnquiries)}</td>
+                <td className="hidden py-1.5 pr-3 tabular-nums sm:table-cell">
                   {row.lastLoginAt ? formatIst(row.lastLoginAt) : "Never"}
-                  <div className="text-muted-foreground">Added {formatIst(row.createdAt)}</div>
                 </td>
                 <td className="py-1.5 pl-2 text-right">
                   <DropdownMenu>
@@ -450,33 +454,38 @@ function DisableModal({
   const [reason, setReason] = React.useState("");
   const [emergency, setEmergency] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
-  const openWork = target.openTasks + target.openEnquiries;
+  const [error, setError] = React.useState<string | null>(null);
+  const hasOpenWork = target.openTasks + target.openEnquiries > 0;
 
   async function submit() {
     setBusy(true);
+    setError(null);
     const outcome = await disableStaffAction(target.id, reason, emergency, newKey());
     setBusy(false);
-    onResult(outcome);
-    if (outcome.ok) onClose();
+    if (outcome.ok) {
+      onResult(outcome);
+      onClose();
+    } else {
+      setError(outcome.error);
+    }
   }
 
   return (
     <Modal
-      title={`Disable ${target.name}`}
-      description={`${target.staffAccountId} · ${target.role}`}
+      title={`Disable ${target.name}?`}
+      description={`${target.staffAccountId} · ${roleName(target.role)}`}
       onClose={onClose}
     >
       <div className="space-y-3">
-        {openWork > 0 && (
+        {hasOpenWork && (
           <p className="flex items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800">
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            This account holds {target.openTasks} open task(s) and {target.openEnquiries}{" "}
-            Enquiry(ies). A planned disable is refused until they are reassigned; Emergency Disable
-            blocks the login now and queues them for review.
+            Open work: {openWorkText(target.openTasks, target.openEnquiries)}. Give it to someone else first
+            {canEmergencyDisable && ", or tick Emergency Disable"}.
           </p>
         )}
 
-        <Field label="Compulsory reason">
+        <Field label="Reason">
           <RemarkSelect presets="disableStaff" value={reason} onChange={setReason} required />
         </Field>
 
@@ -484,18 +493,25 @@ function DisableModal({
           <label className="flex items-center gap-2 text-xs text-muted-foreground">
             <input
               type="checkbox"
+              className="accent-primary"
               checked={emergency}
               onChange={(e) => setEmergency(e.target.checked)}
             />
-            Emergency Disable — block access immediately and queue the open work
+            Emergency Disable — open work becomes unassigned
           </label>
         )}
+
+        {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
 
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="destructive" onClick={submit} disabled={busy || !reason.trim()}>
+          <Button
+            variant="destructive"
+            onClick={submit}
+            disabled={busy || !reason.trim() || (hasOpenWork && !emergency)}
+          >
             {busy ? "Disabling…" : emergency ? "Emergency Disable" : "Disable account"}
           </Button>
         </div>
@@ -515,25 +531,32 @@ function DeleteStaffModal({
 }) {
   const [reason, setReason] = React.useState("");
   const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
 
   async function submit() {
     setBusy(true);
+    setError(null);
     const outcome = await deleteStaffAccountAction(target.id, reason, newKey());
     setBusy(false);
-    onResult(outcome);
-    if (outcome.ok) onClose();
+    if (outcome.ok) {
+      onResult(outcome);
+      onClose();
+    } else {
+      setError(outcome.error);
+    }
   }
 
   return (
     <Modal
       title={`Delete ${target.name}?`}
-      description={`${target.staffAccountId} will be removed for good and can never sign in again. Their past work and history stay as they are.`}
+      description={`${target.staffAccountId} · This cannot be undone. Their past work stays.`}
       onClose={onClose}
     >
       <div className="space-y-3">
-        <Field label="Compulsory reason">
+        <Field label="Reason">
           <RemarkSelect presets="deleteStaff" value={reason} onChange={setReason} required />
         </Field>
+        {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>
             Cancel
@@ -584,7 +607,7 @@ function QueueTab({
   if (tasks.length === 0 && enquiries.length === 0) {
     return (
       <Card className="p-4 text-sm text-muted-foreground">
-        Nothing is waiting for reassignment.
+        No unassigned work.
       </Card>
     );
   }
@@ -598,6 +621,7 @@ function QueueTab({
             <label key={task.id} className="flex items-center gap-3 text-xs">
               <input
                 type="checkbox"
+                className="accent-primary"
                 checked={taskIds.includes(task.id)}
                 onChange={() => setTaskIds((list) => toggle(list, task.id))}
               />
@@ -616,6 +640,7 @@ function QueueTab({
             <label key={enquiry.id} className="flex items-center gap-3 text-xs">
               <input
                 type="checkbox"
+                className="accent-primary"
                 checked={enquiryIds.includes(enquiry.id)}
                 onChange={() => setEnquiryIds((list) => toggle(list, enquiry.id))}
               />
@@ -633,12 +658,12 @@ function QueueTab({
       {canReassign && (
         <div className="flex flex-wrap items-end gap-3">
           <div className="w-64">
-            <Field label="Reassign to">
+            <Field label="Assign to">
               <select className={inputClass} value={to} onChange={(e) => setTo(e.target.value)}>
-                <option value="">Select an active account</option>
+                <option value="">Select staff</option>
                 {staff.map((account) => (
                   <option key={account.id} value={account.id}>
-                    {account.staffAccountId} · {account.name} ({account.role})
+                    {account.name} · {account.staffAccountId}
                   </option>
                 ))}
               </select>
@@ -649,7 +674,7 @@ function QueueTab({
             disabled={busy || !to || taskIds.length + enquiryIds.length === 0}
           >
             <UserCheck className="mr-2 h-3.5 w-3.5" />
-            {busy ? "Reassigning…" : "Reassign selected"}
+            {busy ? "Assigning…" : "Assign"}
           </Button>
         </div>
       )}
@@ -658,6 +683,8 @@ function QueueTab({
 }
 
 /* --------------------------------------------------------------- merge */
+
+const MERGE_STATUS: Record<string, string> = { PENDING: "Waiting for MD", APPROVED: "Merged", REJECTED: "Rejected" };
 
 function MergeTab({
   merges,
@@ -675,32 +702,29 @@ function MergeTab({
 
   return (
     <Card className="space-y-4 p-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold">Person Merge</h2>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs text-muted-foreground">
+          Two Active Members cannot be merged. Deactivate one first.
+        </p>
         {canMerge && (
           <Button size="sm" onClick={() => setRaising(true)}>
-            <Merge className="mr-2 h-3.5 w-3.5" /> Raise a merge
+            <Merge className="mr-2 h-3.5 w-3.5" /> Merge two records
           </Button>
         )}
       </div>
 
-      <p className="text-xs text-muted-foreground">
-        Two Active Members cannot be merged — deactivate one first. Only the MD decides. Loyalty Points are
-        rebuilt from unique qualifying events, and old IDs stay searchable.
-      </p>
-
       {merges.length === 0 ? (
-        <p className="text-xs text-muted-foreground">No merges raised.</p>
+        <p className="text-xs text-muted-foreground">No merges yet.</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="text-muted-foreground">
               <tr>
                 <th className="py-1.5 pr-3 font-medium">Status</th>
-                <th className="py-1.5 pr-3 font-medium">Survivor</th>
-                <th className="py-1.5 pr-3 font-medium">Merged away</th>
+                <th className="py-1.5 pr-3 font-medium">Kept</th>
+                <th className="py-1.5 pr-3 font-medium">Merged into it</th>
                 <th className="py-1.5 pr-3 font-medium">Reason</th>
-                <th className="py-1.5 pr-3 font-medium">Raised</th>
+                <th className="py-1.5 pr-3 font-medium">Asked by</th>
                 <th className="py-1.5 pr-3 font-medium"></th>
               </tr>
             </thead>
@@ -709,11 +733,11 @@ function MergeTab({
                 <tr key={merge.id} className="border-t border-border/40">
                   <td className="py-1.5 pr-3">
                     <Badge variant={merge.status === "PENDING" ? "secondary" : "outline"}>
-                      {merge.status}
+                      {MERGE_STATUS[merge.status] ?? merge.status}
                     </Badge>
                     {merge.loyaltyRebuiltTo !== null && (
                       <div className="mt-1 text-muted-foreground">
-                        Loyalty Points rebuilt to {merge.loyaltyRebuiltTo}
+                        Loyalty Points: {merge.loyaltyRebuiltTo}
                       </div>
                     )}
                   </td>
@@ -770,6 +794,7 @@ export function RaiseMergeModal({
   // person raising it says in so many words that they compared them.
   const [preview, setPreview] = React.useState<MergePreview[] | null>(null);
   const [confirmed, setConfirmed] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     setPreview(null);
@@ -807,27 +832,33 @@ export function RaiseMergeModal({
 
   async function submit() {
     setBusy(true);
+    setError(null);
     const outcome = await requestPersonMergeAction(survivor, merged, reason, newKey());
     setBusy(false);
-    onResult(outcome);
-    if (outcome.ok) onClose();
+    if (outcome.ok) {
+      onResult(outcome);
+      onClose();
+    } else {
+      setError(outcome.error);
+    }
   }
 
   return (
     <Modal
-      title="Raise a Person Merge"
-      description="The MD decides it. Nothing changes until then."
+      title="Merge two records"
+      // Only MD holds PERSON_MERGE, and MD raising a merge is its approval.
+      description="Merges at once. This cannot be undone."
       onClose={onClose}
     >
       <div className="space-y-3">
-        <Field label="Search by name, mobile, Customer ID or Member ID">
+        <Field label="Search by name, mobile or ID">
           <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Type at least 2 characters" />
         </Field>
 
-        <Field label="Surviving identity (this one remains)">
+        <Field label="Keep this record">
           <select className={inputClass} value={survivor} onChange={(e) => setSurvivor(e.target.value)}>
             <option value="">Select</option>
-            {options.map((option) => (
+            {options.filter((option) => option.id !== merged).map((option) => (
               <option key={option.id} value={option.id}>
                 {option.label}
               </option>
@@ -835,10 +866,10 @@ export function RaiseMergeModal({
           </select>
         </Field>
 
-        <Field label="Merged away (its old IDs stay searchable)">
+        <Field label="Merge this record into it">
           <select className={inputClass} value={merged} onChange={(e) => setMerged(e.target.value)}>
             <option value="">Select</option>
-            {options.map((option) => (
+            {options.filter((option) => option.id !== survivor).map((option) => (
               <option key={option.id} value={option.id}>
                 {option.label}
               </option>
@@ -851,10 +882,8 @@ export function RaiseMergeModal({
             <div className="grid gap-3 text-xs sm:grid-cols-2">
               {preview.map((p, index) => (
                 <div key={p.id} className="rounded-lg border border-border/60 p-3">
-                  <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
-                    {index === 0 ? "Remains" : "Merged away"}
-                  </p>
-                  <p className="mt-1 font-semibold text-foreground">{p.fullName}</p>
+                  <p className="text-muted-foreground">{index === 0 ? "Keep" : "Merge into it"}</p>
+                  <p className="font-semibold text-foreground">{p.fullName}</p>
                   <p className="text-muted-foreground">
                     {[p.customerId, p.memberId].filter(Boolean).join(" · ") || "No Customer or Member ID"}
                   </p>
@@ -876,26 +905,22 @@ export function RaiseMergeModal({
                 </div>
               ))}
             </div>
-            <p className="text-xs text-muted-foreground">
-              Nothing changes until the MD approves. Then the merged-away identity keeps its records
-              and history and points to the one that remains, its IDs stay searchable as Old IDs,
-              and the Loyalty Points count is rebuilt.
-            </p>
             <label className="flex items-center gap-2 text-xs font-medium text-foreground">
               <input
                 type="checkbox"
-                className="h-4 w-4"
+                className="h-4 w-4 accent-primary"
                 checked={confirmed}
                 onChange={(e) => setConfirmed(e.target.checked)}
               />
-              I have compared both profiles and they are the same person.
+              I have checked: both are the same person.
             </label>
           </div>
         )}
 
-        <Field label="Compulsory reason">
+        <Field label="Reason">
           <RemarkSelect presets="raiseMerge" value={reason} onChange={setReason} required />
         </Field>
+        {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
 
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>
@@ -907,7 +932,7 @@ export function RaiseMergeModal({
               busy || !survivor || !merged || survivor === merged || !reason.trim() || !confirmed
             }
           >
-            {busy ? "Raising…" : "Raise merge"}
+            {busy ? "Merging…" : "Merge"}
           </Button>
         </div>
       </div>
@@ -926,46 +951,47 @@ function DecideMergeModal({
 }) {
   const [note, setNote] = React.useState("");
   const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
 
   async function decide(approve: boolean) {
     setBusy(true);
+    setError(null);
     const outcome = await decidePersonMergeAction(merge.id, approve, note, newKey());
     setBusy(false);
-    onResult(outcome);
-    if (outcome.ok) onClose();
+    if (outcome.ok) {
+      onResult(outcome);
+      onClose();
+    } else {
+      setError(outcome.error);
+    }
   }
 
   return (
     <Modal
-      title="Decide the merge"
-      description={`${merge.merged} merges into ${merge.survivor}`}
+      title="Merge these two records?"
+      description={`${merge.requestedByRef}: ${merge.reason}`}
       onClose={onClose}
     >
       <div className="space-y-4">
-        <p className="text-xs text-muted-foreground">Raised by {merge.requestedByRef}: {merge.reason}</p>
-        
-        <div className="grid grid-cols-2 gap-4 rounded-xl border border-border/40 p-4 bg-muted/20 text-xs">
+        <div className="grid grid-cols-2 gap-4 text-xs text-muted-foreground">
           <div>
-            <h4 className="font-semibold text-emerald-600 mb-1.5">Surviving Identity (Remains)</h4>
-            <div className="space-y-1 text-muted-foreground">
-              <p><span className="font-medium text-foreground">Name:</span> {merge.survivor}</p>
-              <p><span className="font-medium text-foreground">Mobile:</span> {merge.survivorMobile}</p>
-              <p><span className="font-medium text-foreground">City:</span> {merge.survivorCity}</p>
-            </div>
+            <p>Keep</p>
+            <p className="font-semibold text-foreground">{merge.survivor}</p>
+            <p>{merge.survivorMobile}</p>
+            <p>{merge.survivorCity}</p>
           </div>
           <div className="border-l border-border/40 pl-4">
-            <h4 className="font-semibold text-rose-600 mb-1.5">Merged Away (Deactivated)</h4>
-            <div className="space-y-1 text-muted-foreground">
-              <p><span className="font-medium text-foreground">Name:</span> {merge.merged}</p>
-              <p><span className="font-medium text-foreground">Mobile:</span> {merge.mergedMobile}</p>
-              <p><span className="font-medium text-foreground">City:</span> {merge.mergedCity}</p>
-            </div>
+            <p>Merge into it</p>
+            <p className="font-semibold text-foreground">{merge.merged}</p>
+            <p>{merge.mergedMobile}</p>
+            <p>{merge.mergedCity}</p>
           </div>
         </div>
 
-        <Field label="Compulsory remark">
+        <Field label="Remark">
           <RemarkSelect presets="decideMerge" value={note} onChange={setNote} required />
         </Field>
+        {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>
             Cancel
@@ -974,7 +1000,7 @@ function DecideMergeModal({
             Reject
           </Button>
           <Button onClick={() => decide(true)} disabled={busy || !note.trim()}>
-            Approve merge
+            Merge
           </Button>
         </div>
       </div>
@@ -989,7 +1015,7 @@ const AUTO_ASSIGN_ROLES = ["CRM", "ACCOUNTS"] as const;
 /**
  * Owner, 21 Dec 2026 — who gets each automatic task a job actually raises
  * (AUTO_TASKS): one chosen person, or the whole team as before. A task left
- * on "Same as All other tasks" follows the first line. Saves on change.
+ * on "Same as all tasks" follows the first line. Saves on change.
  */
 function AutoAssignCard({
   autoAssignees,
@@ -1001,6 +1027,8 @@ function AutoAssignCard({
   onResult: (result: ActionResult) => void;
 }) {
   const [busy, setBusy] = React.useState(false);
+  // Open from the start only when a task already has its own person.
+  const [open] = React.useState(() => Object.keys(autoAssignees).some((key) => !key.endsWith(":ALL")));
 
   async function change(role: StaffRole, taskType: string, staffAccountId: string) {
     setBusy(true);
@@ -1009,56 +1037,49 @@ function AutoAssignCard({
   }
 
   return (
-    <Card className="mb-3 space-y-3 p-3">
+    <Card className="space-y-3 p-4">
       <div>
-        <h2 className="text-sm font-semibold">Automatic tasks go to</h2>
-        <p className="text-[11px] text-muted-foreground">
-          Pick who gets each automatic task. A task left on &quot;Same as All other tasks&quot;
-          follows the first line. Tasks already open stay where they are.
-        </p>
+        <h2 className="text-sm font-semibold">Automatic tasks</h2>
+        <p className="text-[11px] text-muted-foreground">Applies to new tasks only.</p>
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid items-start gap-x-8 gap-y-4 lg:grid-cols-2">
         {AUTO_ASSIGN_ROLES.map((role) => {
           const options = staff.filter((s) => s.role === role && s.status === "ACTIVE");
-          const lines = [{ purpose: "ALL", label: `All other ${role} tasks` }, ...AUTO_TASKS[role]];
+          const line = (purpose: string, label: string, unset: string) => {
+            const saved = autoAssignees[`${role}:${purpose}`];
+            const current = options.some((s) => s.id === saved) ? saved : "";
+            return (
+              <label
+                key={purpose}
+                className="grid grid-cols-2 items-center gap-3 sm:grid-cols-[minmax(0,1fr)_16rem] border-t border-border/40 py-1"
+              >
+                <span>{label}</span>
+                <select
+                  className={`h-8 w-full rounded-lg border border-input bg-card px-2 text-xs ${current ? "font-semibold" : ""}`}
+                  value={current}
+                  disabled={busy}
+                  onChange={(e) => change(role, purpose, e.target.value)}
+                >
+                  <option value="">{unset}</option>
+                  {options.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} · {s.staffAccountId}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            );
+          };
           return (
-            <table key={role} className="w-full self-start text-left text-xs">
-              <thead className="text-muted-foreground">
-                <tr>
-                  <th className="py-1.5 pr-3 font-medium">{role} task</th>
-                  <th className="py-1.5 font-medium">Goes to</th>
-                </tr>
-              </thead>
-              <tbody>
-                {lines.map(({ purpose, label }) => {
-                  const saved = autoAssignees[`${role}:${purpose}`];
-                  const current = options.some((s) => s.id === saved) ? saved : "";
-                  return (
-                    <tr key={purpose} className="border-t border-border/40">
-                      <td className={`py-1 pr-3 ${purpose === "ALL" ? "font-semibold" : ""}`}>{label}</td>
-                      <td className="py-1">
-                        <select
-                          aria-label={`${label}: goes to`}
-                          className="h-8 w-full min-w-48 rounded-lg border border-input bg-card px-2 text-xs"
-                          value={current}
-                          disabled={busy}
-                          onChange={(e) => change(role, purpose, e.target.value)}
-                        >
-                          <option value="">
-                            {purpose === "ALL" ? `Whole ${role} team (Unassigned)` : "Same as All other tasks"}
-                          </option>
-                          {options.map((s) => (
-                            <option key={s.id} value={s.id}>
-                              {s.name} · {s.staffAccountId}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+            <div key={role} className="text-xs">
+              {line("ALL", `All ${roleName(role)} tasks`, `Whole ${roleName(role)} team`)}
+              <details open={open}>
+                <summary className="cursor-pointer border-t border-border/40 py-2 text-primary">
+                  Choose for each task
+                </summary>
+                {AUTO_TASKS[role].map(({ purpose, label }) => line(purpose, label, "Same as all tasks"))}
+              </details>
+            </div>
           );
         })}
       </div>
@@ -1121,34 +1142,33 @@ function RolesTab({
   const cell = "px-2 py-1 text-center";
 
   return (
-    <Card className="space-y-3 p-3">
+    <Card className="space-y-3 p-4">
       <div>
         <h2 className="text-sm font-semibold">Role permissions</h2>
         <p className="text-[11px] text-muted-foreground">
-          What each job can do. Saving gives the change to everyone in that job from their next
-          click, and a new account or role change starts with these ticks. One person&apos;s own
-          ticks are under Staff → ⋯ → Permissions.
+          Applies to everyone in the role. For one person: Staff → ⋯ → Permissions.
         </p>
       </div>
 
-      <div className="overflow-x-auto">
+      <div className="max-h-[70vh] overflow-auto">
         <table className="w-full text-left text-xs">
-          <thead className="text-muted-foreground">
+          <thead className="sticky top-0 z-10 bg-muted text-muted-foreground">
             <tr>
               <th className="py-1.5 pr-3 font-medium">Permission</th>
               {STAFF_ROLES.map((role) => (
                 <th key={role} className={`${cell} align-top font-medium`} title={ROLE_LABELS[role]}>
-                  <div className="text-foreground">{role}</div>
+                  <div className="text-foreground">{roleName(role)}</div>
                   <div className="text-[11px] font-normal">{activeIn(role)} staff</div>
                   {role !== "MD" && (
                     <button
                       type="button"
-                      className="text-[11px] font-normal underline-offset-2 hover:underline"
+                      aria-label={`Reset ${roleName(role)} ticks`}
+                      className="text-[11px] font-normal text-primary underline-offset-2 hover:underline"
                       onClick={() =>
                         setSets((current) => ({ ...current, [role]: new Set(startingPermissions(role)) }))
                       }
                     >
-                      Built-in
+                      Reset
                     </button>
                   )}
                 </th>
@@ -1166,23 +1186,25 @@ function RolesTab({
                 {actions.map((action) => {
                   const mdOnly = MD_ONLY_ACTIONS.includes(action);
                   return (
-                    <tr key={action} className="border-t border-border/40">
-                      <td className="py-1 pr-3">
-                        {ACTION_LABELS[action]}
-                        {mdOnly && <span className="text-[11px] text-muted-foreground"> · MD only</span>}
-                      </td>
-                      {STAFF_ROLES.map((role) => (
+                    <tr key={action} className="border-t border-border/40 hover:bg-card">
+                      <td className="py-1 pr-3">{ACTION_LABELS[action]}</td>
+                      {(mdOnly ? (["MD"] as const) : STAFF_ROLES).map((role) => (
                         <td key={role} className={cell}>
                           <input
                             type="checkbox"
                             aria-label={`${role}: ${ACTION_LABELS[action]}`}
-                            className="h-3.5 w-3.5"
-                            checked={role === "MD" || (!mdOnly && sets[role].has(action))}
-                            disabled={role === "MD" || mdOnly}
+                            className="h-3.5 w-3.5 accent-primary"
+                            checked={role === "MD" || sets[role].has(action)}
+                            disabled={role === "MD"}
                             onChange={() => toggle(role, action)}
                           />
                         </td>
                       ))}
+                      {mdOnly && (
+                        <td colSpan={EDITABLE_ROLES.length} className={`${cell} text-[11px] text-muted-foreground`}>
+                          MD only
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
@@ -1190,12 +1212,12 @@ function RolesTab({
             ))}
             <tr>
               <td colSpan={STAFF_ROLES.length + 1} className="pb-1 pt-3 font-semibold">
-                Private details — follow the job, not the ticks
+                Private details (fixed)
               </td>
             </tr>
             {SENSITIVE_FIELDS.map(({ field, label }) => (
               <tr key={field} className="border-t border-border/40">
-                <td className="py-1 pr-3">🔒 {label}</td>
+                <td className="py-1 pr-3">{label}</td>
                 {STAFF_ROLES.map((role) => (
                   <td key={role} className={`${cell} text-[11px] text-muted-foreground`}>
                     {rolesHolding(field).includes(role) ? "Shown" : "Hidden"}
@@ -1210,16 +1232,15 @@ function RolesTab({
       {changed.length > 0 && (
         <form className="space-y-3 border-t border-border/60 pt-3" onSubmit={submit}>
           <p className="text-xs">
-            Changed: {changed.join(", ")} · {affected} current staff get the change. Ticks added are
-            given to them, ticks removed are taken away; ticks set on one person stay.
+            Changed: {changed.map(roleName).join(", ")} · {affected} staff
           </p>
-          <Field label="Compulsory reason">
+          <Field label="Reason">
             <RemarkSelect presets="changeRolePermissions" name="reason" required />
           </Field>
           {error && <p className="text-xs text-red-700">{error}</p>}
           <div className="flex justify-end">
             <Button type="submit" disabled={busy}>
-              {busy ? "Saving…" : "Save role permissions"}
+              {busy ? "Saving…" : "Save"}
             </Button>
           </div>
         </form>
@@ -1232,38 +1253,33 @@ function RolesTab({
 
 function AuditTab({ rows }: { rows: AuditView[] }) {
   if (rows.length === 0) {
-    return <Card className="p-4 text-sm text-muted-foreground">No audit entries visible to this role.</Card>;
+    return <Card className="p-4 text-sm text-muted-foreground">No activity to show.</Card>;
   }
 
   return (
-    <Card className="space-y-3 p-4">
-      <h2 className="flex items-center gap-2 text-sm font-semibold">
-        <History className="h-4 w-4" /> Activity History
-      </h2>
-      <div className="max-h-[32rem] overflow-auto">
+    <Card className="p-4">
+      <div className="max-h-[70vh] overflow-auto">
         <table className="w-full text-left text-xs">
-          <thead className="sticky top-0 bg-card text-muted-foreground">
+          <thead className="sticky top-0 bg-muted text-muted-foreground">
             <tr>
               <th className="py-1.5 pr-3 font-medium">When</th>
-              <th className="py-1.5 pr-3 font-medium">Actor</th>
+              <th className="py-1.5 pr-3 font-medium">Who</th>
+              <th className="py-1.5 pr-3 font-medium">What</th>
               <th className="py-1.5 pr-3 font-medium">Record</th>
-              <th className="py-1.5 pr-3 font-medium">Action</th>
               <th className="py-1.5 pr-3 font-medium">Reason</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((row) => (
               <tr key={row.id} className="border-t border-border/40">
-                <td className="whitespace-nowrap py-2 pr-4">{formatIst(row.at)}</td>
+                <td className="whitespace-nowrap py-2 pr-4 tabular-nums">{formatIst(row.at)}</td>
                 <td className="py-1.5 pr-3">
                   {row.actorRef}
-                  {row.actorRole && <span className="text-muted-foreground"> · {row.actorRole}</span>}
+                  {/* "CRM-RAHUL" already says CRM. */}
+                  {row.actorRole && !row.actorRef.startsWith(row.actorRole) && ` · ${row.actorRole}`}
                 </td>
-                <td className="py-1.5 pr-3">
-                  {row.entity}
-                  <div className="text-muted-foreground">{row.entityId.slice(0, 8)}</div>
-                </td>
-                <td className="py-1.5 pr-3">{row.action}</td>
+                <td className="py-1.5 pr-3">{plainWords(row.action)}</td>
+                <td className="py-1.5 pr-3" title={row.entityId}>{plainWords(row.entity)}</td>
                 <td className="py-1.5 pr-3">{row.reason ?? "—"}</td>
               </tr>
             ))}
@@ -1281,15 +1297,14 @@ function OneTimePasswordCard({ password, onDone }: { password: string; onDone: (
   return (
     <div className="space-y-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4">
       <p className="text-xs text-amber-800">
-        Give this to the account holder now. It is shown only once and cannot be recovered — if it is
-        lost, issue a reset.
+        Give them this password now. It is shown only once.
       </p>
       <p className="break-all text-lg text-foreground">{password}</p>
       <p className="text-xs text-muted-foreground">
-        They change it themselves under My Account at first sign in.
+        They can change it under My Account.
       </p>
       <Button size="sm" onClick={onDone}>
-        I have passed it on
+        Done
       </Button>
     </div>
   );
@@ -1332,8 +1347,7 @@ function CreateStaffModal({
 
   return (
     <Modal
-      title="Create a staff account"
-      description="Staff are the company's own employees. Members and Customers are not given staff logins."
+      title="Add staff"
       onClose={onClose}
     >
       {issued ? (
@@ -1373,8 +1387,7 @@ function CreateStaffModal({
             </select>
           </Field>
           <p className="text-[11px] text-muted-foreground">
-            The role gives the usual permissions for that job. You can tick or untick any of them
-            later under ⋯ → Permissions.
+            You can change permissions later under ⋯ → Permissions.
           </p>
 
           {error && <p className="text-xs text-red-700">{error}</p>}
@@ -1384,7 +1397,7 @@ function CreateStaffModal({
               Cancel
             </Button>
             <Button type="submit" disabled={busy}>
-              {busy ? "Creating…" : "Create account"}
+              {busy ? "Adding…" : "Add staff"}
             </Button>
           </div>
         </form>
@@ -1426,7 +1439,7 @@ function ResetPasswordModal({
   return (
     <Modal
       title={`Reset password — ${target.name}`}
-      description={`${target.staffAccountId} · ${target.role}. Every session of this account is signed out immediately.`}
+      description={`${target.staffAccountId} · ${roleName(target.role)}. They will be signed out.`}
       onClose={onClose}
     >
       {issued ? (
@@ -1439,7 +1452,7 @@ function ResetPasswordModal({
         />
       ) : (
         <form className="space-y-3" onSubmit={submit}>
-          <Field label="Compulsory reason">
+          <Field label="Reason">
             <RemarkSelect presets="resetStaffPassword" name="reason" required />
           </Field>
           <Field label="New password">
@@ -1447,7 +1460,7 @@ function ResetPasswordModal({
               name="newPassword"
               autoComplete="new-password"
               minLength={10}
-              placeholder="Leave empty to generate one — min 10 characters"
+              placeholder="Min 10 characters, or leave empty"
             />
           </Field>
           {error && <p className="text-xs text-red-700">{error}</p>}
@@ -1540,9 +1553,8 @@ function StaffDetailModal({
   return (
     <Modal
       title={detail?.fullName ?? target.name}
-      description={`${target.staffAccountId} · ${target.role}`}
+      description={`${target.staffAccountId} · ${roleName(target.role)}`}
       onClose={onClose}
-      wide
     >
       {!detail ? (
         <p className="text-xs text-muted-foreground">{error ?? "Loading…"}</p>
@@ -1565,7 +1577,7 @@ function StaffDetailModal({
               <CityInput name="city" defaultValue={detail.city ?? ""} />
             </Field>
           </div>
-          <Field label="Compulsory reason">
+          <Field label="Reason">
             <RemarkSelect presets="editStaff" name="reason" required />
           </Field>
           {error && <p className="text-xs text-red-700">{error}</p>}
@@ -1574,7 +1586,7 @@ function StaffDetailModal({
               Cancel
             </Button>
             <Button type="submit" disabled={busy}>
-              {busy ? "Saving…" : "Save details"}
+              {busy ? "Saving…" : "Save"}
             </Button>
           </div>
         </form>
@@ -1582,16 +1594,15 @@ function StaffDetailModal({
         <div className="space-y-4">
           <section className="space-y-2">
             <div className="flex items-center justify-between">
-              <h3 className="text-xs font-semibold">Employee</h3>
+              <h3 className="text-sm font-semibold">Contact</h3>
               <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
-                Edit details
+                Edit
               </Button>
             </div>
             <DetailGrid
               rows={[
-                ["Full name", detail.fullName],
                 ["Mobile", detail.primaryMobile],
-                ["Alternate Mobile", detail.altMobile ?? "—"],
+                ["Alternate mobile", detail.altMobile ?? "—"],
                 ["Email", detail.email ?? "—"],
                 ["City", detail.city ?? "—"],
               ]}
@@ -1599,11 +1610,9 @@ function StaffDetailModal({
           </section>
 
           <section className="space-y-2">
-            <h3 className="text-xs font-semibold">Account</h3>
+            <h3 className="text-sm font-semibold">Account</h3>
             <DetailGrid
               rows={[
-                ["User ID", detail.staffAccountId],
-                ["Role", detail.role],
                 [
                   "Status",
                   detail.status === "ACTIVE"
@@ -1620,54 +1629,50 @@ function StaffDetailModal({
                 ],
                 ["Added", formatIst(detail.createdAt)],
                 ["Last login", detail.lastLoginAt ? formatIst(detail.lastLoginAt) : "Never"],
-                ["Open work", `${detail.openTasks} task(s), ${detail.openEnquiries} enquiry(ies)`],
+                ["Open work", openWorkText(detail.openTasks, detail.openEnquiries)],
               ]}
             />
           </section>
 
           <section className="space-y-2">
-            <h3 className="text-xs font-semibold">Protected identity</h3>
+            <h3 className="text-sm font-semibold">Aadhaar and PAN</h3>
             <DetailGrid
               rows={[
                 [
                   "Aadhaar",
-                  reveal?.aadhaar ??
-                    `${detail.aadhaarStatus}${detail.aadhaarLastFour ? ` · XXXX${detail.aadhaarLastFour}` : ""}`,
+                  (reveal?.aadhaar ?? (detail.aadhaarLastFour ? `XXXX XXXX ${detail.aadhaarLastFour}` : "—")) +
+                    verifiedMark(detail.aadhaarStatus),
                 ],
-                ["PAN", reveal?.pan ?? `${detail.panStatus}${detail.panMasked ? ` · ${detail.panMasked}` : ""}`],
+                ["PAN", (reveal?.pan ?? detail.panMasked ?? "—") + verifiedMark(detail.panStatus)],
               ]}
             />
-            {canReveal && !reveal && (
-              <Button size="sm" variant="outline" onClick={doReveal} disabled={busy}>
-                <Eye className="mr-2 h-3.5 w-3.5" />
-                {busy ? "Revealing…" : "Reveal in full"}
-              </Button>
+            {canReveal && !reveal && (detail.aadhaarLastFour || detail.panMasked) && (
+              <div className="flex flex-wrap items-center gap-3">
+                <Button size="sm" variant="outline" onClick={doReveal} disabled={busy}>
+                  <Eye className="mr-2 h-3.5 w-3.5" /> Show
+                </Button>
+                <p className="text-[11px] text-muted-foreground">{REVEAL_NOTE}</p>
+              </div>
             )}
-            <p className="text-[11px] text-muted-foreground">
-              Every reveal is written to the Activity History against this Person, with who read it and
-              when (PRD RD-05).
-            </p>
           </section>
 
           {error && <p className="text-xs text-red-700">{error}</p>}
-          <div className="flex justify-end">
-            <Button variant="ghost" onClick={onClose}>
-              Close
-            </Button>
-          </div>
         </div>
       )}
     </Modal>
   );
 }
 
+const REVEAL_NOTE = "Each view is saved in Activity History.";
+const verifiedMark = (status: string) => (status === "VERIFIED" ? " · Verified" : "");
+
 function DetailGrid({ rows }: { rows: [string, string][] }) {
   return (
-    <dl className="grid gap-x-4 gap-y-1.5 rounded-xl border border-border/60 bg-secondary px-3 py-2.5 text-[11px] sm:grid-cols-2">
+    <dl className="divide-y divide-border/40 text-xs">
       {rows.map(([label, value]) => (
-        <div key={label} className="flex items-baseline justify-between gap-3">
+        <div key={label} className="flex items-baseline justify-between gap-3 py-1.5">
           <dt className="text-muted-foreground">{label}</dt>
-          <dd className="text-right font-medium text-foreground">{value}</dd>
+          <dd className="text-right font-medium tabular-nums text-foreground">{value}</dd>
         </div>
       ))}
     </dl>
@@ -1709,7 +1714,7 @@ function ChangeRoleModal({
   return (
     <Modal
       title={`Change role — ${target.name}`}
-      description={`${target.staffAccountId} is ${target.role}. The new role applies on their next action; they are not signed out.`}
+      description={`${target.staffAccountId} · ${roleName(target.role)}`}
       onClose={onClose}
     >
       <form className="space-y-3" onSubmit={submit}>
@@ -1722,13 +1727,10 @@ function ChangeRoleModal({
             ))}
           </select>
         </Field>
-        <Field label="Compulsory reason">
+        <Field label="Reason">
           <RemarkSelect presets="changeStaffRole" name="reason" required />
         </Field>
-        <p className="rounded-lg border border-border/60 bg-secondary px-3 py-2 text-[11px] text-muted-foreground">
-          Their ticks are reset to the usual set for the new role. You can change them again under
-          Permissions.
-        </p>
+        <p className="text-[11px] text-muted-foreground">Their permissions reset to the new role&apos;s.</p>
         {error && <p className="text-xs text-red-700">{error}</p>}
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={onClose}>
@@ -1799,7 +1801,7 @@ function PermissionsModal({
   return (
     <Modal
       title={`Permissions — ${target.name}`}
-      description={`${target.staffAccountId} · ${target.role}. Ticked means they can do it; unticked means they cannot. Everyone can view; these are the things they can change.`}
+      description={`${target.staffAccountId} · ${roleName(target.role)}. Tick what they can do.`}
       onClose={onClose}
       wide
     >
@@ -1814,7 +1816,7 @@ function PermissionsModal({
             variant="outline"
             onClick={() => setGranted(new Set(roleStart))}
           >
-            Reset to the usual {target.role} set
+            Reset to {roleName(target.role)} set
           </Button>
         </div>
 
@@ -1827,7 +1829,7 @@ function PermissionsModal({
                   <label key={action} className="flex items-start gap-2 text-[11px] text-foreground">
                     <input
                       type="checkbox"
-                      className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                      className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-primary"
                       checked={granted.has(action)}
                       onChange={() => toggle(action)}
                     />
@@ -1840,24 +1842,20 @@ function PermissionsModal({
         </section>
 
         <section className="space-y-2">
-          <h3 className="text-xs font-semibold">Private details — follow the job, not the ticks</h3>
-          <ul className="space-y-1 rounded-xl border border-border/60 bg-secondary px-3 py-2.5">
+          <h3 className="text-xs font-semibold">Private details (fixed by role)</h3>
+          <ul className="grid gap-x-8 gap-y-1 sm:grid-cols-2">
             {SENSITIVE_FIELDS.map(({ field, label }) => (
               <li key={field} className="flex items-baseline justify-between gap-3 text-[11px]">
-                <span className="text-foreground">🔒 {label}</span>
+                <span className="text-foreground">{label}</span>
                 <span className="text-muted-foreground">
                   {rolesHolding(field).includes(target.role) ? "Shown" : "Hidden"}
                 </span>
               </li>
             ))}
           </ul>
-          <p className="text-[11px] text-muted-foreground">
-            To change these, change the person&apos;s job. Every time one is opened, it is written to
-            the history.
-          </p>
         </section>
 
-        <Field label="Compulsory reason">
+        <Field label="Reason">
           <RemarkSelect presets="changeStaffPermissions" name="reason" required />
         </Field>
         {error && <p className="text-xs text-red-700">{error}</p>}
@@ -1866,7 +1864,7 @@ function PermissionsModal({
             Cancel
           </Button>
           <Button type="submit" disabled={busy}>
-            {busy ? "Saving…" : "Save permissions"}
+            {busy ? "Saving…" : "Save"}
           </Button>
         </div>
       </form>
@@ -1917,35 +1915,30 @@ function IdentityTab({ canReveal }: { canReveal: boolean }) {
   return (
     <Card className="space-y-3 p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="flex items-center gap-2 text-sm font-semibold">
-          <Eye className="h-4 w-4" /> Aadhaar and PAN
-        </h2>
+        <p className="text-xs text-muted-foreground">
+          {canReveal ? REVEAL_NOTE : "Only MD can see full numbers."}
+        </p>
         <Input
           className="h-9 w-64"
-          placeholder="Search name, mobile, Customer ID, Member ID"
+          aria-label="Search name, mobile or ID"
+          placeholder="Search name, mobile or ID"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
       </div>
-
-      <p className="text-xs text-muted-foreground">
-        {canReveal
-          ? "Values are masked until you reveal them. Every reveal is written to the Activity History with your account and the Person it was read for (PRD RD-05)."
-          : "Your role sees masked values only. Full Aadhaar and PAN are limited to MD."}
-      </p>
 
       {error && <p className="text-xs text-red-700">{error}</p>}
 
       {loading ? (
         <p className="text-xs text-muted-foreground">Loading…</p>
       ) : rows.length === 0 ? (
-        <p className="text-xs text-muted-foreground">Nobody matches that search.</p>
+        <p className="text-xs text-muted-foreground">No one found.</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="text-muted-foreground">
               <tr>
-                <th className="py-1.5 pr-3 font-medium">Person</th>
+                <th className="py-1.5 pr-3 font-medium">Name</th>
                 <th className="py-1.5 pr-3 font-medium">Aadhaar</th>
                 <th className="py-1.5 pr-3 font-medium">PAN</th>
                 <th className="py-1.5 pr-3 font-medium"></th>
@@ -1959,21 +1952,27 @@ function IdentityTab({ canReveal }: { canReveal: boolean }) {
                     <td className="py-1.5 pr-3">
                       <div className="font-medium text-foreground">{row.fullName}</div>
                       <div className="text-muted-foreground">
-                        {row.reference} · {row.mobileMasked}
+                        {row.reference !== "—" && `${row.reference} · `}
+                        {row.mobileMasked}
                       </div>
                     </td>
-                    <td className="py-2 pr-4">
-                      {open ? (open.aadhaar ?? "Not recorded") : row.aadhaarMasked}
-                      <div className="text-muted-foreground">{row.aadhaarStatus}</div>
+                    <td className="py-2 pr-4 tabular-nums">
+                      {(open ? open.aadhaar : row.aadhaarMasked) || "—"}
+                      {verifiedMark(row.aadhaarStatus)}
                     </td>
                     <td className="py-2 pr-4">
-                      {open ? (open.pan ?? "Not recorded") : row.panMasked}
-                      <div className="text-muted-foreground">{row.panStatus}</div>
+                      {(open ? open.pan : row.panMasked) || "—"}
+                      {verifiedMark(row.panStatus)}
                     </td>
                     <td className="py-1.5 pr-3">
-                      {canReveal && !open && (
-                        <Button size="sm" variant="outline" onClick={() => reveal(row.id)}>
-                          Reveal
+                      {canReveal && !open && row.onFile && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          aria-label={`Show Aadhaar and PAN of ${row.fullName}`}
+                          onClick={() => reveal(row.id)}
+                        >
+                          Show
                         </Button>
                       )}
                       {open && (

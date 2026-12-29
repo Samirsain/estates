@@ -491,6 +491,40 @@ export function shownRecordName(name: string): string {
   return name.replace(/\b(REQ|ACQ|ENQ|TSK|PI)-\d+\b/g, (_, prefix: string) => HIDDEN_ID[prefix]);
 }
 
+/** Activity History's codes in the words the screens use; a longer phrase sits before its first word. */
+const PLAIN_WORDS: Record<string, string> = {
+  "role auto assignee": "automatic tasks",
+  "potential investor": "investor lead",
+  "inventory prepared": "plots added",
+  "trip reward": "reward",
+  trip: "reward",
+  acquisition: "buyback / resale",
+  rera: "RERA",
+  plc: "PLC",
+};
+const PLAIN_WORD = new RegExp(`\\b(${Object.keys(PLAIN_WORDS).join("|")})\\b`, "g");
+
+/** BOOKING_APPROVED → "Booking approved"; StaffAccount → "Staff". */
+export function plainWords(code: string): string {
+  const text = code
+    .replace(/(?<=[a-z])(Profile|Account|Record)$/, "")
+    .replace(/([a-z])([A-Z])/g, "$1_$2")
+    .toLowerCase()
+    .replaceAll("_", " ")
+    .replace(PLAIN_WORD, (word) => PLAIN_WORDS[word]);
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** "2 tasks, 1 enquiry" — only what there is, or "None". */
+export function openWorkText(tasks: number, enquiries: number, landInquiries = 0): string {
+  const parts = [
+    [tasks, "task", "tasks"],
+    [enquiries, "enquiry", "enquiries"],
+    [landInquiries, "land inquiry", "land inquiries"],
+  ] as const;
+  return parts.filter(([n]) => n > 0).map(([n, one, many]) => `${n} ${n === 1 ? one : many}`).join(", ") || "None";
+}
+
 /**
  * Where a task's record is opened, or nothing.
  *

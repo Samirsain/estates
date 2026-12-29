@@ -4,6 +4,7 @@
 // Disabling an account never rewrites history: past actions keep the actor who
 // performed them. Only the open work moves.
 
+import { openWorkText } from "@/lib/tasks";
 import { blocked, runCommand, type Tx } from "./command";
 
 /**
@@ -75,8 +76,8 @@ export async function disableStaffAccount(args: {
 
       if (!args.emergency && openCount > 0) {
         blocked(
-          `This account still holds ${work.tasks.length} open task(s), ${work.enquiries.length} ` +
-            `Enquiry(ies) and ${work.landInquiries.length} Land Inquiry(ies). Reassign them first, or use Emergency Disable to queue them for review.`
+          `Still open: ${openWorkText(work.tasks.length, work.enquiries.length, work.landInquiries.length)}. ` +
+            `Reassign them first, or tick Emergency Disable.`
         );
       }
 

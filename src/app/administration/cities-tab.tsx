@@ -56,16 +56,16 @@ export function CitiesTab({ rows, onResult }: { rows: CityRow[]; onResult: (r: C
   }
 
   return (
-    <Card className="space-y-2 p-3">
+    <Card className="space-y-2 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold">Cities</h2>
+        <Input
+          className="h-8 w-56 text-xs"
+          aria-label="Search city, code or state"
+          placeholder="Search city, code or state"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+        />
         <div className="flex flex-wrap items-center gap-2">
-          <Input
-            className="h-8 w-56 text-xs"
-            placeholder="Filter name, code or state"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          />
           <input ref={fileRef} type="file" accept=".csv,text/csv" hidden onChange={(e) => importCsv(e.target.files?.[0])} />
           <Button size="sm" variant="outline" disabled={busy} onClick={() => fileRef.current?.click()}>
             <Upload className="mr-2 h-3.5 w-3.5" /> Import CSV
@@ -83,7 +83,7 @@ export function CitiesTab({ rows, onResult }: { rows: CityRow[]; onResult: (r: C
           <thead className="text-muted-foreground">
             <tr>
               {/* Owner, 17 Nov 2026: no State Code, Country Name, Country Code or Status columns. */}
-              {["City ID", "City Name", "City Code", "State Name", ""].map(
+              {["ID", "Name", "Code", "State", ""].map(
                 (h) => (
                   <th key={h} className="py-1.5 pr-3 font-medium">
                     {h}
@@ -97,7 +97,7 @@ export function CitiesTab({ rows, onResult }: { rows: CityRow[]; onResult: (r: C
               <tr key={row.id} className="border-t border-border/40">
                 <td className="py-1.5 pr-3 tabular-nums">{row.id}</td>
                 <td className="py-1.5 pr-3 font-medium text-foreground">{row.name}</td>
-                <td className="py-1.5 pr-3 font-mono">{row.code}</td>
+                <td className="py-1.5 pr-3">{row.code}</td>
                 <td className="py-1.5 pr-3">{row.stateName}</td>
                 <td className="whitespace-nowrap py-1.5 text-right">
                   <Button size="sm" variant="ghost" onClick={() => setEditing(row)}>
@@ -112,7 +112,7 @@ export function CitiesTab({ rows, onResult }: { rows: CityRow[]; onResult: (r: C
             {shown.length === 0 && (
               <tr>
                 <td colSpan={5} className="py-3 text-muted-foreground">
-                  {rows.length ? "No city matches that filter." : "No cities yet. Add one or import a CSV."}
+                  {rows.length ? "No city found." : "No cities yet. Add one or import a CSV."}
                 </td>
               </tr>
             )}

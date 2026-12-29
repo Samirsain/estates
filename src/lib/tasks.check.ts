@@ -28,6 +28,8 @@ import {
   taskFilter,
   reviseProblem,
   shownRecordName,
+  openWorkText,
+  plainWords,
 } from "./tasks.ts";
 
 const task = (over: Partial<Task>): Task => ({
@@ -341,6 +343,18 @@ assert.equal(shownRecordName("REQ-000057 · Shri Ram Enclave SR-03"), "Booking R
 assert.equal(shownRecordName("ACQ-000002 · BUYING 1.00%"), "Buyback / Resale · BUYING 1.00%");
 assert.equal(shownRecordName("BKG-000054 · Govind Vatika G-21"), "BKG-000054 · Govind Vatika G-21");
 assert.equal(shownRecordName("MEM-000017"), "MEM-000017");
+
+// Administration prints its codes and counts in plain words.
+assert.equal(plainWords("BOOKING_APPROVED"), "Booking approved");
+assert.equal(plainWords("INVENTORY_PREPARED"), "Plots added");
+assert.equal(plainWords("MEMBER_RERA_UPDATED"), "Member RERA updated");
+assert.equal(plainWords("StaffAccount"), "Staff");
+assert.equal(plainWords("TripReward"), "Reward");
+assert.equal(plainWords("Acquisition"), "Buyback / resale");
+assert.equal(plainWords("Plot"), "Plot");
+assert.equal(openWorkText(0, 0), "None");
+assert.equal(openWorkText(1, 2), "1 task, 2 enquiries");
+assert.equal(openWorkText(0, 0, 1), "1 land inquiry");
 
 // Owner, 2 Nov 2026 — Revise offers the task group's own Result and Remark.
 assert.equal(reviseGroup({ purpose: "BOOKING_REVIEW", decision: true }), "DECISION", "any decision task is group A");

@@ -23,7 +23,7 @@ import { hashPassword, oneTimePassword, validatePassword } from "@/lib/security/
 import { decryptSensitive, maskAadhaar, maskMobile } from "@/lib/security/identity";
 import { isValidEmail, isValidMobile, normaliseMobile } from "@/lib/domain/land-inquiry";
 import { recordAudit } from "@/lib/security/audit";
-import { AUTO_TASKS } from "@/lib/tasks";
+import { AUTO_TASKS, openWorkText, plainWords } from "@/lib/tasks";
 import { CommandError, blocked, runCommand, type Tx } from "@/lib/services/command";
 import { disableStaffAccount, openWorkFor, reassignWork, refuseMdTarget } from "@/lib/services/admin-service";
 import { decidePersonMerge, requestPersonMerge } from "@/lib/services/merge-service";
@@ -81,8 +81,8 @@ export async function disableStaffAction(
       ok: true,
       message:
         result.queuedForReassignment > 0
-          ? `Account disabled. ${result.queuedForReassignment} item(s) are in the Unassigned Review queue.`
-          : "Account disabled. Every session has been signed out.",
+          ? `Account disabled. Open work now unassigned: ${result.queuedForReassignment}.`
+          : "Account disabled.",
     };
   } catch (error) {
     return toResult(error);
@@ -123,9 +123,8 @@ export async function deleteStaffAccountAction(
         const open = work.tasks.length + work.enquiries.length + work.landInquiries.length;
         if (open > 0) {
           blocked(
-            `${account.staffAccountId} still has ${work.tasks.length} open task(s), ` +
-              `${work.enquiries.length} enquiry(ies) and ${work.landInquiries.length} land inquiry(ies). ` +
-              `Hand them to someone else first.`
+            `Still open: ${openWorkText(work.tasks.length, work.enquiries.length, work.landInquiries.length)}. ` +
+              `Give it to someone else first.`
           );
         }
 
@@ -145,7 +144,7 @@ export async function deleteStaffAccountAction(
     );
 
     refresh();
-    return { ok: true, message: `${result.staffAccountId} deleted. Its history stays.` };
+    return { ok: true, message: `${result.staffAccountId} deleted.` };
   } catch (error) {
     return toResult(error);
   }
@@ -170,7 +169,7 @@ export async function reassignWorkAction(
     refresh();
     return {
       ok: true,
-      message: `Reassigned ${result.tasks} task(s) and ${result.enquiries} Enquiry(ies).`,
+      message: `Assigned: ${openWorkText(result.tasks, result.enquiries)}.`,
     };
   } catch (error) {
     return toResult(error);
@@ -197,7 +196,7 @@ export async function requestPersonMergeAction(
     refresh();
     return {
       ok: true,
-      message: result.status === "APPROVED" ? "Merged." : "Merge raised. It waits for the MD decision.",
+      message: result.status === "APPROVED" ? "Merged." : "Sent to MD.",
     };
   } catch (error) {
     return toResult(error);
@@ -224,8 +223,8 @@ export async function decidePersonMergeAction(
     return {
       ok: true,
       message: approve
-        ? "Merged. The surviving identity now carries both histories."
-        : "Merge rejected. Both identities stay exactly as they were.",
+        ? "Merged."
+        : "Merge rejected. Nothing changed.",
     };
   } catch (error) {
     return toResult(error);
@@ -261,7 +260,7 @@ export async function searchPersonsAction(query: string): Promise<PersonOption[]
       person.fullName,
       person.customerProfile?.customerId,
       person.memberProfile?.memberId,
-      person.memberProfile ? `Member ${person.memberProfile.status}` : null,
+      person.memberProfile ? `${plainWords(person.memberProfile.status)} Member` : null,
     ]
       .filter(Boolean)
       .join(" · "),
@@ -538,8 +537,7 @@ export async function changeStaffRoleAction(
     return {
       ok: true,
       message:
-        `${result.staffAccountId} moved from ${result.from} to ${result.to}. Their permissions were ` +
-        `reset to the ${result.to} starting set, from their next click.`,
+        `${result.staffAccountId} is now ${result.to}. Permissions reset to the ${result.to} set.`,
     };
   } catch (error) {
     return toResult(error);
@@ -618,8 +616,8 @@ export async function setStaffPermissionsAction(
       ok: true,
       message:
         result.count === 0
-          ? `${result.staffAccountId} can now only view — nothing is ticked.`
-          : `${result.staffAccountId} now has ${result.count} permission(s), from their next click.`,
+          ? `${result.staffAccountId} can now only view.`
+          : `Permissions saved for ${result.staffAccountId}.`,
     };
   } catch (error) {
     return toResult(error);
@@ -720,8 +718,7 @@ export async function setRolePermissionsAction(
     return {
       ok: true,
       message:
-        `Saved ${result.roles.join(", ")}. ${result.staffUpdated} current staff account(s) updated, ` +
-        `from their next click.`,
+        `Saved for ${result.roles.join(", ")}. Staff updated: ${result.staffUpdated}.`,
     };
   } catch (error) {
     return toResult(error);
@@ -745,7 +742,7 @@ export async function setAutoAssigneeAction(
   if (role !== "CRM" && role !== "ACCOUNTS") return { ok: false, error: `${role} work cannot be given to one person.` };
   const task = AUTO_TASKS[role].find((t) => t.purpose === taskType);
   if (taskType !== "ALL" && !task) return { ok: false, error: `Not an automatic ${role} task: ${taskType}.` };
-  const what = task ? `"${task.label}" tasks` : `other ${role} tasks`;
+  const what = task ? `"${task.label}"` : `${role}`;
 
   try {
     const result = await runCommand<{ to: string }>(
@@ -761,7 +758,7 @@ export async function setAutoAssigneeAction(
           where: { role_taskType: { role, taskType } },
           select: { staffAccount: { select: { staffAccountId: true } } },
         });
-        let to = taskType === "ALL" ? `the whole ${role} team` : `the All other tasks choice`;
+        let to = taskType === "ALL" ? `the whole ${role} team` : `the same person as all ${role} tasks`;
         if (staffAccountId) {
           const staff = await tx.staffAccount.findUnique({ where: { id: staffAccountId } });
           if (!staff || staff.status !== "ACTIVE" || staff.role !== role) {
@@ -789,7 +786,7 @@ export async function setAutoAssigneeAction(
       }
     );
     refresh();
-    return { ok: true, message: `New automatic ${what} now go to ${result.to}.` };
+    return { ok: true, message: `Saved. New ${what} tasks go to ${result.to}.` };
   } catch (error) {
     return toResult(error);
   }
@@ -1179,9 +1176,10 @@ export async function identityDirectoryAction(query: string) {
     fullName: person.fullName,
     reference: person.customerProfile?.customerId ?? person.memberProfile?.memberId ?? "—",
     mobileMasked: fullMobile ? person.primaryMobile : maskMobile(person.primaryMobile),
-    aadhaarMasked: maskAadhaar(person.aadhaarLastFour),
+    aadhaarMasked: person.aadhaarLastFour ? maskAadhaar(person.aadhaarLastFour) : "—",
     aadhaarStatus: person.aadhaarStatus,
     panMasked: person.panMasked ?? "—",
     panStatus: person.panStatus,
+    onFile: Boolean(person.aadhaarCipher || person.panCipher),
   }));
 }

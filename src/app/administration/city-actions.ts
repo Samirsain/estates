@@ -187,7 +187,7 @@ export async function updateCityAction(id: number, input: CityFields, key: strin
       }
     );
     refresh();
-    return { ok: true, message: `City saved${moved ? `; ${moved} record(s) now read ${clean.city.name}` : ""}.` };
+    return { ok: true, message: `City saved.${moved ? ` Records updated: ${moved}.` : ""}` };
   } catch (error) {
     return fail(error);
   }
@@ -265,7 +265,7 @@ export async function importCitiesAction(csv: string, key: string): Promise<City
       }
     );
     refresh();
-    return { ok: true, message: `${added} city(ies) added; ${skipped} already on the list were left as they were.` };
+    return { ok: true, message: `Cities added: ${added}. Already on the list: ${skipped}.` };
   } catch (error) {
     return fail(error);
   }

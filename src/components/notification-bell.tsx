@@ -3,7 +3,7 @@
 import React from "react";
 import { Bell } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { formatIst } from "@/lib/tasks";
+import { formatIst, plainWords } from "@/lib/tasks";
 import { recentNotifications, type Notification } from "./notifications-actions";
 
 // "Seen" is a per-browser convenience: losing it only brings the dot back.
@@ -15,9 +15,6 @@ const readSeen = () => {
     return "";
   }
 };
-
-/** BOOKING_APPROVED → "Booking approved". */
-const label = (action: string) => action.charAt(0) + action.slice(1).toLowerCase().replaceAll("_", " ");
 
 export function NotificationBell() {
   const [items, setItems] = React.useState<Notification[] | null>([]);
@@ -71,7 +68,7 @@ export function NotificationBell() {
               {/* Opening it is how the work gets done: the record, or the list it lives in. */}
               <a href={n.href ?? undefined} className={`block px-3 py-2 ${n.href ? "hover:bg-accent" : ""}`}>
                 <p className="font-medium">
-                  {label(n.action)} <span className="font-normal text-muted-foreground">· {n.entity}</span>
+                  {plainWords(n.action)} <span className="font-normal text-muted-foreground">· {plainWords(n.entity)}</span>
                 </p>
                 {n.reason && <p className="truncate text-muted-foreground">{n.reason}</p>}
                 <p className="text-[11px] text-muted-foreground">
