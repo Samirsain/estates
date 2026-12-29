@@ -170,7 +170,7 @@ export type BookableView = {
 
 /** Filters sit inline and size to their content, unlike a form field. */
 const filterClass =
-  "h-9 w-auto rounded-lg border border-input bg-card px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
+  "h-9 w-auto rounded-lg border border-input bg-card px-3 text-sm max-md:h-10 max-md:min-w-0 max-md:flex-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
 
 export type PersonView = {
   id: string;
@@ -208,7 +208,7 @@ type Permissions = {
   reopenDelivered: boolean;
 };
 
-const rowButton = "h-7 px-2 text-[11px]";
+const rowButton = "h-7 px-2 text-[11px] max-md:h-9 max-md:px-3 max-md:text-xs";
 
 /** Every column centred under its heading, as on the Customer and Member pages. */
 const CTH = "px-2 pb-2 text-center text-[11px] font-medium uppercase tracking-wide text-muted-foreground";
@@ -753,7 +753,7 @@ export default function BookingsClient({
               <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary">
                 <Receipt className="h-6 w-6" />
               </div>
-              <div className="min-w-fit flex-1">
+              <div className="min-w-fit flex-1 max-md:min-w-0 max-md:basis-[calc(100%-4rem)]">
                 <div className="flex flex-wrap items-center gap-2">
                   <h1 className="text-2xl font-bold tracking-tight">{focusRow.primaryCustomer}</h1>
                   <Badge variant={statusVariant(focusRow.status)}>
@@ -841,7 +841,7 @@ export default function BookingsClient({
             ))}
           </select>
           <Input
-            className="h-9 w-96"
+            className="h-9 w-96 max-md:h-10 max-md:w-full"
             placeholder="Search Booking Number, Request ID, Plot or Customer"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -862,7 +862,7 @@ export default function BookingsClient({
           </Card>
         ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[64rem] border-collapse text-sm">
+          <table className="phone-list w-full min-w-[64rem] border-collapse text-sm">
             <thead className="border-b border-border text-left text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
               <tr>
                 <th className="px-3 py-1">Booking ID</th>
@@ -905,13 +905,13 @@ export default function BookingsClient({
                   {/* An irregular Plot has no width and length to print, only
                       the area somebody measured — so it prints that instead of
                       an empty cell. */}
-                  <td className="whitespace-nowrap text-center tabular-nums">
+                  <td className="at-end whitespace-nowrap text-center tabular-nums">
                     {/* Same three columns as the Plot Inventory list: a side
                         with inches is wider than one without, so the cross is
                         pinned to the middle rather than left to wander down
                         the column. */}
                     {formatPlotSize(row.plotWidthFt, row.plotLengthFt) ? (
-                      <span className="grid grid-cols-[1fr_auto_1fr] items-baseline gap-1.5">
+                      <span className="grid grid-cols-[1fr_auto_1fr] items-baseline gap-1.5 max-md:inline-grid">
                         <span className="text-right">{formatDimension(row.plotWidthFt!)}</span>
                         <span className="text-muted-foreground">×</span>
                         <span className="text-left">{formatDimension(row.plotLengthFt!)}</span>
@@ -924,7 +924,7 @@ export default function BookingsClient({
                   </td>
                   {/* The id leads and opens the profile; the name underneath
                       confirms it without competing for the eye. */}
-                  <td>
+                  <td className="at-line">
                     {row.primaryCustomerPersonId ? (
                       <PersonLink
                         personId={row.primaryCustomerPersonId}
@@ -940,7 +940,7 @@ export default function BookingsClient({
                       </span>
                     )}
                   </td>
-                  <td>
+                  <td data-label="Sold By">
                     {/* MEM- is a Member and CUS- is a Customer, so the ID says
                         which kind of seller this is without a word above it
                         repeating the same thing. Only the 3% Club, which sells
@@ -961,7 +961,7 @@ export default function BookingsClient({
                       </span>
                     )}
                   </td>
-                  <td className="text-center" title={statusTooltip(row)}>
+                  <td className="at-end at-top text-center" title={statusTooltip(row)}>
                     <Badge variant={statusVariant(row.status)} className="whitespace-nowrap">
                       {STATUS_LABEL[row.status] ?? row.status}
                     </Badge>
@@ -971,8 +971,8 @@ export default function BookingsClient({
                       </span>
                     )}
                   </td>
-                  <td className="text-center tabular-nums">{row.paymentShown.paid}</td>
-                  <td className="text-center">
+                  <td className="at-end text-center tabular-nums" data-label="Payment">{row.paymentShown.paid}</td>
+                  <td className="at-end text-center">
                     {row.status === "PAYMENT_COMPLETED" &&
                       permissions.recordFinalBuyers &&
                       permissions.recordCompletion ? (
@@ -980,7 +980,7 @@ export default function BookingsClient({
                         <CheckCircle2 className="mr-1 h-3 w-3" /> Delivered
                       </Button>
                     ) : (
-                      <span className="text-muted-foreground">—</span>
+                      <span className="at-dash text-muted-foreground">—</span>
                     )}
                   </td>
                 </tr>
@@ -2043,7 +2043,7 @@ function BookingDetailPanel({
         ) : (
           <MaybeMore count={supersededCommissions}>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[36rem] text-xs">
+              <table className="phone-list w-full min-w-[36rem] text-xs">
                 <thead className="border-b border-border/60">
                   <tr>
                     {/* Owner, 2 Dec 2026: Type · Beneficiary · Eligibility · Status · Date. Sale commission is
@@ -2082,7 +2082,7 @@ function BookingDetailPanel({
                           as={c.beneficiaryRole.endsWith("MEMBER") ? "member" : undefined}
                         />
                       </td>
-                      <td>
+                      <td className="at-end">
                         <Badge
                           variant={
                             c.eligibility === "READY"
@@ -2102,7 +2102,7 @@ function BookingDetailPanel({
                           </span>
                         )}
                       </td>
-                      <td>
+                      <td className="at-end">
                         <Badge
                           variant={
                             c.payment === "PAID" || c.payment === "PAID_EARLY"
@@ -2334,7 +2334,7 @@ function BookingDetailPanel({
                           )}
                       </td>
                       {/* The paid date, set when the MD records the payment in the worksheet. */}
-                      <td className="whitespace-nowrap tabular-nums">{c.paidOn ? formatIst(c.paidOn) : "—"}</td>
+                      <td className={`whitespace-nowrap tabular-nums ${c.paidOn ? "" : "at-none"}`}>{c.paidOn ? formatIst(c.paidOn) : "—"}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -3209,7 +3209,7 @@ function ScheduleEditor({
   // Revise adds a Received column and drops Remove to an icon, so the date
   // field keeps its width on a phone.
   const grid = received
-    ? "grid grid-cols-[1.25rem_4.25rem_minmax(0,1fr)_4.5rem_1.75rem] items-center gap-2 sm:grid-cols-[1.5rem_5rem_minmax(0,1fr)_5rem_1.75rem]"
+    ? "grid grid-cols-[1rem_4.5rem_minmax(0,1fr)_3.75rem_1.5rem] items-center gap-1 sm:gap-2 sm:grid-cols-[1.5rem_5rem_minmax(0,1fr)_5rem_1.75rem]"
     : "grid grid-cols-[1.25rem_4.5rem_minmax(0,1fr)_4rem] items-center gap-2 sm:grid-cols-[1.5rem_minmax(0,1fr)_minmax(0,1fr)_4rem]";
   return (
     <section className="space-y-2">

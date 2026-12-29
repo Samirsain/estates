@@ -18,7 +18,7 @@ export function Row({
     // One height for every row, whether or not it carries a hint. A card of
     // three hinted rows and two plain ones used to step up and down the page,
     // and two cards side by side lined up on nothing.
-    <div className="flex min-h-[3.25rem] items-center justify-between gap-4 border-b border-border/50 py-2 last:border-0">
+    <div className="flex min-h-[3.25rem] max-md:min-h-[2.75rem] items-center justify-between gap-4 border-b border-border/50 py-2 last:border-0">
       <span className="shrink-0 text-xs text-muted-foreground">{label}</span>
       {/* A value with no spaces (ALT/GV/2026/021) breaks inside a narrow card
           rather than running out of it. */}

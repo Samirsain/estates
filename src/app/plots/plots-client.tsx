@@ -313,22 +313,22 @@ const EXTENSION_STATUS_LABEL: Record<string, string> = {
 const SOLD = new Set(["BOOKED", "PAYMENT_COMPLETED", "DELIVERED"]);
 /** Make Available is green — the colour Available itself wears (owner, 28 Oct 2026). */
 const MAKE_AVAILABLE = "bg-emerald-600 text-white hover:bg-emerald-600/90";
-const rowActions = "flex w-28 items-center gap-1.5";
-const rowButton = "h-7 flex-1 basis-0 px-1.5 text-[11px]";
+const rowActions = "flex w-28 items-center gap-1.5 max-md:w-36";
+const rowButton = "h-7 flex-1 basis-0 px-1.5 text-[11px] max-md:h-9 max-md:text-xs";
 
 // Status is a column, so its pills are one width — a ragged edge that changes
 // shape with the length of the word inside it is not a column. The width fits
 // "Payment Completed" on one line, so no pill wraps into two. Every screen says
 // Waiting Approval — a Plot, a Booking Request and an Acquisition are all
 // waiting on the same kind of decision.
-const statusBadge = "w-[9rem] justify-center whitespace-nowrap text-center leading-tight";
+const statusBadge = "w-[9rem] max-md:w-auto justify-center whitespace-nowrap text-center leading-tight";
 
 const inputClass =
   `h-10 w-full rounded-xl border border-input bg-secondary px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${NO_STEPPER}`;
 
 /** Filters sit inline and size to their content, unlike a form field. */
 const filterClass =
-  "h-9 w-auto rounded-lg border border-input bg-card px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
+  "h-9 w-auto rounded-lg border border-input bg-card px-3 text-sm max-md:h-10 max-md:min-w-0 max-md:flex-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
 
 
 /** PRD §16.2 Plot Types, written the way a person reads them. */
@@ -1169,7 +1169,7 @@ export default function PlotsClient({
             ))}
           </select>
           <Input
-            className="h-9 w-56"
+            className="h-9 w-56 max-md:h-10 max-md:w-full"
             placeholder="Search Plot Number or Customer"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -1213,7 +1213,7 @@ export default function PlotsClient({
           </Card>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[62rem] border-collapse text-sm">
+            <table className="phone-list w-full min-w-[62rem] border-collapse text-sm">
               <thead className="border-b border-border text-left text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                 <tr>
                   <th className="px-3 py-1">Plot · Type / Project</th>
@@ -1361,14 +1361,14 @@ export default function PlotsClient({
                         // middle lines every row up on it and leaves the column
                         // one width.
                         <>
-                          <span className="grid grid-cols-[1fr_auto_1fr] items-baseline gap-1.5 whitespace-nowrap font-semibold text-foreground">
+                          <span className="grid grid-cols-[1fr_auto_1fr] items-baseline gap-1.5 whitespace-nowrap font-semibold text-foreground max-md:inline-flex">
                             <span className="text-right">{formatDimension(plot.widthFt)}</span>
                             <span className="text-muted-foreground">×</span>
                             <span className="text-left">{formatDimension(plot.lengthFt)}</span>
                           </span>
                           {/* An Irregular Plot's W × L is its sides' average (owner, 2 Dec 2026). */}
                           {(plot.exactAreaSqFt || anySide(plot.sides)) && (
-                            <span className="block text-[11px] font-medium text-muted-foreground">Irregular</span>
+                            <span className="block text-[11px] font-medium text-muted-foreground max-md:ml-1.5 max-md:inline">Irregular</span>
                           )}
                         </>
                       ) : (
@@ -1378,7 +1378,7 @@ export default function PlotsClient({
                     {/* Area is what a Plot is bought by, so it carries weight.
                         Square metres are dropped: nobody quotes a plot in them
                         here, and the Plot's own page still has all three. */}
-                    <td className="px-3 py-2 text-center tabular-nums">
+                    <td className="at-end at-line px-3 py-2 text-center tabular-nums">
                       {/* Both figures are quoted, so both are read at the same
                           size. Only the unit steps back. */}
                       <span className="block whitespace-nowrap font-semibold text-foreground">
@@ -1394,7 +1394,7 @@ export default function PlotsClient({
                         </span>
                       </span>
                     </td>
-                    <td className="px-3 py-2 text-center">
+                    <td className="at-end at-top px-3 py-2 text-center">
                       {/* One pill, not two. A restricted Plot is Not Available
                           by rule — plotReturnState keeps it there — so "Not
                           Available · Not for Sale" said the same thing twice
@@ -1407,7 +1407,7 @@ export default function PlotsClient({
                           Unreleased is a stage, Not for Sale and Pledge are
                           decisions that stop a sale — so only those two carry
                           the weight of the destructive tone. */}
-                      <div className="flex flex-wrap items-center justify-center gap-1">
+                      <div className="flex flex-wrap items-center justify-center gap-1 max-md:justify-end">
                         {plot.restriction !== "NONE" && shown.status === "NOT_AVAILABLE" ? (
                           <Badge
                             variant={
@@ -1461,7 +1461,7 @@ export default function PlotsClient({
 
                         The position comes from the sides alone, so it shows
                         with or without a PLC version (owner, 24 Nov 2026). */}
-                    <td className="px-3 py-2 text-center text-xs">
+                    <td className="at-line px-3 py-2 text-center text-xs">
                       {/* One of the thirty names a position can have, not a
                           phrase assembled per row: the column is read down.
                           Every line is a name from the same catalogue — PARK
@@ -1474,12 +1474,12 @@ export default function PlotsClient({
                       ))}
                       {plot.plcIssue && <span className="block text-[11px] text-amber-800">{plot.plcIssue}</span>}
                     </td>
-                    <td className="px-3 py-2 text-center text-sm font-semibold tabular-nums">
+                    <td className="px-3 py-2 text-center text-sm font-semibold tabular-nums" data-label="PLC">
                       {/* No PLC version charges nothing: 0, not a dash. A dash
                           is left for a charge that could not be worked out. */}
                       {plot.plc ? `${Number(plot.plc.totalPercent).toFixed(2)}%` : plot.plcIssue ? "—" : "0.00%"}
                     </td>
-                    <td className="w-px whitespace-nowrap py-2 pl-3 pr-2">
+                    <td className="at-end at-two w-px whitespace-nowrap py-2 pl-3 pr-2">
                       {/* Three calls to action only (owner, 28 Oct 2026): Make
                           Available, Hold and Book. On a held Plot, Hold opens
                           what can be done to that Hold — Extend, an extension

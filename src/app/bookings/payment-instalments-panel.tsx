@@ -72,7 +72,7 @@ export function PaymentInstalmentsPanel({
           </p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-xs">
+            <table className="phone-list w-full text-xs">
               <thead className="border-b border-border/60">
                 <tr>
                   <th className={TH}>Instalment</th>
@@ -89,15 +89,15 @@ export function PaymentInstalmentsPanel({
                   const last = receivedOn.get(r.seq);
                   return (
                     <tr key={r.seq}>
-                      <td className={TD}>{r.seq}</td>
-                      <td className={TD}>{day(r.dueDay)}</td>
-                      <td className={TD}>{paidPct(r.target)}</td>
-                      <td className={TD}>{paidPct(r.received)}</td>
+                      <td className={TD} data-label="Instalment">{r.seq}</td>
+                      <td className={TD} data-label="Due date">{day(r.dueDay)}</td>
+                      <td className={`${TD} at-end`} data-label="Due amount">{paidPct(r.target)}</td>
+                      <td className={TD} data-label="Paid">{paidPct(r.received)}</td>
                       {/* The day the last payment reached this instalment. */}
-                      <td className={TD}>{last ? formatIst(last) : "—"}</td>
-                      <td className={TD}>{duePct(r.pending)}</td>
+                      <td className={`${TD} ${last ? "at-end" : "at-none"}`} data-label="Date">{last ? formatIst(last) : "—"}</td>
+                      <td className={TD} data-label="Balance">{duePct(r.pending)}</td>
                       {/* Owner, 2 Dec 2026: one word — Paid, or Pending (Late once its due date has passed). */}
-                      <td className={TD}>
+                      <td className={`${TD} at-end at-top`}>
                         {r.payment === "COMPLETE" ? (
                           <Badge variant="success">Paid</Badge>
                         ) : r.due === "OVERDUE" ? (

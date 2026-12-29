@@ -99,7 +99,7 @@ export function PayoutCell({
       </span>
     );
   }
-  if (!step && !fix) return <span className="block text-muted-foreground">{awaitingMd ? "Pay Early · awaiting MD" : "—"}</span>;
+  if (!step && !fix) return <span className={`block text-muted-foreground ${awaitingMd ? "" : "at-dash"}`}>{awaitingMd ? "Pay Early · awaiting MD" : "—"}</span>;
   return (
     <span className="inline-flex flex-wrap items-center justify-center gap-1">
       {awaitingMd && <span className="block w-full text-[11px] text-muted-foreground">Pay Early · awaiting MD</span>}

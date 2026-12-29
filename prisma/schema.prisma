@@ -67,6 +67,9 @@ model Person {
   fullName      String
   /// What the Member is called day to day. Printed on the Member profile only.
   nickname      String?
+  /// As typed: a handle or a link. Member profile only, like the nickname.
+  instagram     String?
+  facebook      String?
   /// main-PRD §18.2 — part of the final buyer details collected before
   /// Allotment or Registry. Never a document upload.
   dateOfBirth   DateTime?

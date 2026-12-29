@@ -11,6 +11,9 @@ export type HistoryItem ={ at: Date; title: string; detail?: string; by?: string
 /** The fields Edit details changes, in the words the Profile card uses. */
 const FIELD_LABEL: Record<string, string> = {
   fullName: "Name",
+  nickname: "Nickname",
+  instagram: "Instagram",
+  facebook: "Facebook",
   primaryMobile: "Mobile",
   altMobile: "Alternate Mobile",
   email: "Email",

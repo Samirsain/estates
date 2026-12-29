@@ -657,7 +657,7 @@ function QueueTab({
 
       {canReassign && (
         <div className="flex flex-wrap items-end gap-3">
-          <div className="w-64">
+          <div className="w-64 max-md:w-full">
             <Field label="Assign to">
               <select className={inputClass} value={to} onChange={(e) => setTo(e.target.value)}>
                 <option value="">Select staff</option>
@@ -1919,7 +1919,7 @@ function IdentityTab({ canReveal }: { canReveal: boolean }) {
           {canReveal ? REVEAL_NOTE : "Only MD can see full numbers."}
         </p>
         <Input
-          className="h-9 w-64"
+          className="h-9 w-64 max-md:h-10 max-md:w-full"
           aria-label="Search name, mobile or ID"
           placeholder="Search name, mobile or ID"
           value={query}

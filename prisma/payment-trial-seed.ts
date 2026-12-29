@@ -298,7 +298,7 @@ async function main() {
         actorRef: MD,
         actorRole: "MD",
         newPerson: {
-          fullName, mobile, city: "Jaipur", email: null, firmName: null, dealsIn: [], businessExperience: null,
+          fullName, nickname: null, instagram: null, facebook: null, mobile, city: "Jaipur", email: null, firmName: null, dealsIn: [], businessExperience: null,
           aadhaar, pan: null, altMobile: null, addressLine: null, dateOfBirth: null,
         },
         reraStatus: "REGISTERED",

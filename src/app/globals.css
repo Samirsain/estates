@@ -284,3 +284,119 @@
   animation: none;
   opacity: 0;
 }
+
+/*
+ * Phones (owner, 29 Dec 2026). Everything here stops at 768px, so the desktop
+ * layout cannot move.
+ *
+ * `phone-list` turns a list table into one small block per record: cells marked
+ * `at-end` line up on the right, the others on the left, in the table's own
+ * order. A value that needs its heading carries it as data-label.
+ */
+@media (max-width: 767.98px) {
+  /* iOS zooms the page into any field smaller than 16px and leaves it there. */
+  input:not([type="checkbox"], [type="radio"], td input),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+  /* The small fields of a schedule row: the whole date and percent must show. */
+  input.text-xs:is([type="date"], [type="number"]) {
+    padding-inline: 6px;
+  }
+  input.text-xs[type="date"] {
+    font-size: 14px !important;
+  }
+  /* No room for the calendar icon there: the whole field opens the calendar. */
+  input.text-xs.min-w-0[type="date"] {
+    position: relative;
+  }
+  input.text-xs.min-w-0[type="date"]::-webkit-calendar-picker-indicator {
+    position: absolute;
+    inset: 0;
+    width: auto;
+    height: auto;
+    opacity: 0;
+  }
+
+  /* The menu is a drawer here, so no outline travels between pages. */
+  ::view-transition-group(nav-active) {
+    display: none;
+  }
+
+  .phone-list {
+    display: block;
+    min-width: 0;
+    font-size: 14px;
+  }
+  .phone-list :is(.text-\[10px\], .text-\[11px\]) {
+    font-size: 12px;
+  }
+  .phone-list > :is(colgroup, thead) {
+    display: none;
+  }
+  .phone-list > tbody {
+    display: block;
+  }
+  .phone-list > tbody > tr:not(.hidden),
+  .group\/more[data-open] .phone-list > tbody > tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) fit-content(60%);
+    grid-auto-flow: row dense;
+    gap: 4px 12px;
+    align-items: baseline;
+    height: auto;
+    padding: 12px var(--row-x, 0px);
+    border-bottom: 1px solid hsl(var(--border) / 0.6);
+  }
+  .phone-list > tbody > tr:last-child {
+    border-bottom: 0;
+  }
+  .phone-list > tbody > tr:first-child {
+    padding-top: max(4px, var(--row-x, 0px));
+  }
+  .phone-list > tbody > tr > td {
+    display: block;
+    grid-column: 1;
+    width: auto;
+    min-width: 0;
+    height: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .phone-list > tbody > tr > td.at-end {
+    grid-column: 2;
+    text-align: right;
+  }
+  .phone-list > tbody > tr > td.at-top {
+    order: -1;
+  }
+  .phone-list > tbody > tr > td.at-two {
+    grid-row: span 2;
+    align-self: center;
+  }
+  .phone-list > tbody > tr > td:is([colspan], .col-span-full, .at-full) {
+    grid-column: 1 / -1;
+  }
+  .phone-list > tbody > tr > td:is([colspan], .col-span-full) {
+    text-align: center;
+  }
+  /* A dash holds a column open; there are no columns here. */
+  .phone-list :is(.at-none, .at-dash),
+  .phone-list > tbody > tr > td:has(> .at-dash:only-child, > :only-child > .at-dash:only-child) {
+    display: none;
+  }
+  .phone-list td[data-label]::before {
+    content: attr(data-label) " ";
+  }
+  .phone-list td:is([data-label], .at-line) > .block {
+    display: inline;
+  }
+  .phone-list td:is([data-label], .at-line) > * + .block {
+    margin-left: 0.375rem;
+  }
+}

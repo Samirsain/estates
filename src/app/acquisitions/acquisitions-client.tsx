@@ -45,11 +45,11 @@ import { RemarkSelect } from "@/components/ui/remark-select";
 
 
 /** The one row button, sized like Inventory's. */
-const rowButton = "h-7 px-2 text-[11px]";
+const rowButton = "h-7 px-2 text-[11px] max-md:h-9 max-md:px-3 max-md:text-xs";
 
 /** Filters sit inline and size to their content, unlike a form field. */
 const filterClass =
-  "h-9 w-auto rounded-lg border border-input bg-card px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
+  "h-9 w-auto rounded-lg border border-input bg-card px-3 text-sm max-md:h-10 max-md:min-w-0 max-md:flex-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
 
 /** New Buyback is the list's own dialog; every other one is shared. */
 type ListDialog = Dialog | { kind: "NEW" };
@@ -146,7 +146,7 @@ export default function AcquisitionsClient({
             ))}
           </select>
           <Input
-            className="h-9 w-56"
+            className="h-9 w-56 max-md:h-10 max-md:w-full"
             placeholder="Search Plot, Project, Seller or Arranged by"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -186,7 +186,7 @@ export default function AcquisitionsClient({
           </Card>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[62rem] border-collapse text-sm">
+            <table className="phone-list w-full min-w-[62rem] border-collapse text-sm">
               <thead className="border-b border-border text-left text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                 <tr>
                   <th className="px-3 py-1">Plot · Type / Project</th>
@@ -222,26 +222,26 @@ export default function AcquisitionsClient({
                           {row.project}
                         </span>
                       </td>
-                      <td>
+                      <td data-label="Seller">
                         <PersonLink personId={row.sellerPersonId} name={row.seller} />
                       </td>
                       {/* Two people, two columns. Stacked in one cell with a
                           "via" in front, the arranger read as a footnote on the
                           seller rather than the other party to the deal. */}
-                      <td>
+                      <td data-label="Arranged by">
                         <PersonLink
                           personId={row.arrangedByPersonId}
                           name={row.arrangedBy}
                           as={row.arrangedByType === "MEMBER" ? "member" : undefined}
                         />
                       </td>
-                      <td className="text-center tabular-nums">
+                      <td className="at-end text-center tabular-nums" data-label="Payment Given">
                         {row.paymentGivenPercent}%
                         {Number(row.paymentGivenPercent) < 100 && row.status === "APPROVED" && (
-                          <span className="block text-[11px] text-amber-700">Payment Pending</span>
+                          <span className="block text-[11px] text-amber-700 max-md:!block">Payment Pending</span>
                         )}
                       </td>
-                      <td className="text-center">
+                      <td className="at-end at-top text-center">
                         <Badge
                           variant={
                             row.status === "APPROVED"
@@ -258,8 +258,8 @@ export default function AcquisitionsClient({
                           reading a list. Approve, Reject, Cancel and the
                           commission need the record in front of you, so they
                           are on the deal's own page. */}
-                      <td>
-                        <div className="flex justify-center gap-1.5">
+                      <td className="at-end">
+                        <div className="flex justify-center gap-1.5 max-md:justify-end">
                           {permissions.confirmGiven &&
                           (row.status === "PENDING_APPROVAL" || row.status === "APPROVED") ? (
                             <Button
@@ -270,7 +270,7 @@ export default function AcquisitionsClient({
                               <Wallet className="mr-1 h-3 w-3" /> Payment
                             </Button>
                           ) : (
-                            <span className="text-muted-foreground">—</span>
+                            <span className="at-dash text-muted-foreground">—</span>
                           )}
                         </div>
                       </td>
@@ -474,7 +474,7 @@ function NewAcquisitionDialog({
                 {line.seq}
               </span>
               <Input
-                className="h-9 w-24 min-w-0 text-xs sm:w-28"
+                className="h-9 w-16 min-w-0 text-xs sm:w-28"
                 type="number"
                 step="0.01"
                 min="0"

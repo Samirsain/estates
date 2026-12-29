@@ -16,7 +16,7 @@ import { type StaffRole } from "@/lib/tasks";
 
 /** Filters sit inline and size to their content, unlike a form field. */
 const filterClass =
-  "h-9 w-auto rounded-lg border border-input bg-card px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
+  "h-9 w-auto rounded-lg border border-input bg-card px-3 text-sm max-md:h-10 max-md:min-w-0 max-md:flex-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
 
 /** Sort choices, keyed by the row field each one reads. */
 const SORTS = {
@@ -138,7 +138,7 @@ export default function CustomersClient({
             ))}
           </select>
           <Input
-            className="h-9 w-80"
+            className="h-9 w-80 max-md:h-10 max-md:w-full"
             placeholder="Search Customer ID, name, city, Project or Plot"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -154,7 +154,7 @@ export default function CustomersClient({
               and the spare width is shared equally between all six, so the
               gaps match and the row rule still runs unbroken. The roles keep
               it a table for screen readers. Same grid as Members. */}
-          <table role="table" className="grid w-full min-w-[62rem] grid-cols-[repeat(6,auto)] text-xs">
+          <table role="table" className="phone-list grid w-full min-w-[62rem] grid-cols-[repeat(6,auto)] text-xs">
             <thead role="rowgroup" className="contents text-[11px] uppercase tracking-wide text-muted-foreground">
               <tr role="row" className="contents">
                 <th role="columnheader" className={LIST_TH}>Customer ID</th>
@@ -176,24 +176,24 @@ export default function CustomersClient({
               )}
               {visible.map((row) => (
                 <tr key={row.id} role="row" className="group contents">
-                  <td role="cell" className={LIST_TD}>
+                  <td role="cell" className={`${LIST_TD} at-end`}>
                     <button
                       type="button"
-                      className="block font-bold text-primary hover:underline"
+                      className="block font-bold text-primary hover:underline max-md:inline"
                       onClick={() => router.push(`/customers/${row.id}`)}
                     >
                       {row.customerId}
                     </button>
                   </td>
                   <td role="cell" className={LIST_TD}>
-                    <Link href={`/customers/${row.id}`} className="text-foreground hover:underline">
+                    <Link href={`/customers/${row.id}`} className="text-foreground hover:underline max-md:font-semibold">
                       {row.name}
                     </Link>
                   </td>
                   <td role="cell" className={`${LIST_TD} tabular-nums`}>{row.mobileMasked}</td>
-                  <td role="cell" className={LIST_TD}>{row.city}</td>
+                  <td role="cell" className={`${LIST_TD} ${row.city === "—" ? "at-none" : "at-end"}`}>{row.city}</td>
                   {/* Owner 2 Nov — Plot No. · Type, the Project under it (its code first, 18 Nov). */}
-                  <td role="cell" className={LIST_TD}>
+                  <td role="cell" className={row.plotNumber ? LIST_TD : `${LIST_TD} at-none`}>
                     <span
                       className="block truncate text-foreground"
                       title={row.plotNumber ? `${row.plotNumber}${row.plotType ? ` · ${typeWord(row.plotType)}` : ""}` : undefined}
@@ -218,7 +218,7 @@ export default function CustomersClient({
                   </td>
                   {/* Owner 2 Nov — the other deals have their own column: a
                       "+2" pill, and the list on hover or keyboard focus. */}
-                  <td role="cell" className={LIST_TD}>
+                  <td role="cell" className={`${LIST_TD} at-end`}>
                     {row.otherBookings.length > 0 ? (
                           // Portalled, so the table's scroll box cannot clip it.
                           <Tooltip.Root>
@@ -250,7 +250,7 @@ export default function CustomersClient({
                             </Tooltip.Portal>
                           </Tooltip.Root>
                     ) : (
-                      <span className="text-muted-foreground">—</span>
+                      <span className="at-dash text-muted-foreground">—</span>
                     )}
                   </td>
                 </tr>

@@ -115,7 +115,7 @@ const humanise = (v: string) =>
 
 /** Filters sit inline and size to their content, unlike a form field. */
 const filterClass =
-  "h-9 w-auto rounded-lg border border-input bg-card px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
+  "h-9 w-auto rounded-lg border border-input bg-card px-3 text-sm max-md:h-10 max-md:min-w-0 max-md:flex-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
 
 /** The fact, and under it what qualifies it. Every cell reads the same way. */
 function Cell({ value, under }: { value: React.ReactNode; under?: React.ReactNode }) {
@@ -256,7 +256,7 @@ export default function EnquiriesClient({
             ))}
           </select>
           <Input
-            className="h-9 w-56"
+            className="h-9 w-56 max-md:h-10 max-md:w-full"
             placeholder="Search name, city, Project, Plot or Enquiry ID"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -301,7 +301,7 @@ export default function EnquiriesClient({
                 it is, where they are, what they asked about — rather than two
                 facts stacked in one cell. Only the Plot keeps a second line,
                 for its Project and type, as on Plot Inventory. */}
-            <table className="w-full min-w-[64rem] border-collapse text-sm">
+            <table className="phone-list w-full min-w-[64rem] border-collapse text-sm">
               <thead className="border-b border-border text-left text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                 <tr>
                   <th className="w-[6rem] px-3 py-1">Date</th>
@@ -321,14 +321,14 @@ export default function EnquiriesClient({
                     id={`enq-${e.id}`}
                     className={`${e.id === focus ? "bg-primary/10 " : ""}h-14 border-b border-border/60 align-middle transition-colors hover:bg-secondary/50 [&>td]:px-3 [&>td]:py-2`}
                   >
-                    <td className="whitespace-nowrap tabular-nums text-muted-foreground">
+                    <td className="at-end whitespace-nowrap tabular-nums text-muted-foreground">
                       {formatIstDate(e.createdAt)}
                     </td>
-                    <td>
+                    <td className="max-md:font-semibold">
                       <PersonLink personId={e.personId} name={e.name} />
                     </td>
                     <td className="whitespace-nowrap">{e.mobileMasked}</td>
-                    <td>{e.city || "—"}</td>
+                    <td className={!e.city || e.city === "—" ? "at-none" : "at-end"}>{e.city || "—"}</td>
                     <td>
                       {/* Owner 2 Nov — as on Buyback: Plot No. · Type, the
                           Project (code first, 18 Nov) under it. No Plot → what was asked for, or
@@ -354,7 +354,7 @@ export default function EnquiriesClient({
                         <span className="block text-[11px] font-medium text-foreground">{e.project}</span>
                       )}
                     </td>
-                    <td>
+                    <td className="at-end" data-label="Source">
                       <Cell
                         value={
                           e.sourceRefId ? (
@@ -371,7 +371,7 @@ export default function EnquiriesClient({
                         under={e.sourceRefName}
                       />
                     </td>
-                    <td>
+                    <td className="at-line">
                       <Cell
                         value={
                           e.lastOutcome
@@ -384,7 +384,7 @@ export default function EnquiriesClient({
                     {/* Owner 2 Nov — every row says where it stands: Update
                         (yellow) while Active, Booked (green), Closed (red, the
                         reason on hover). */}
-                    <td className="whitespace-nowrap text-center">
+                    <td className="at-end at-top whitespace-nowrap text-center">
                         {e.status === "BOOKED" ? (
                           <Badge variant="success" className="h-6 w-20 justify-center">
                             Booked
@@ -406,7 +406,7 @@ export default function EnquiriesClient({
                             <DropdownMenuTrigger asChild>
                               <Button
                                 size="xs"
-                                className="h-6 w-20 bg-amber-400 px-2 text-[11px] text-amber-950 hover:bg-amber-500"
+                                className="h-6 w-20 bg-amber-400 px-2 text-[11px] text-amber-950 hover:bg-amber-500 max-md:w-24"
                                 disabled={busy}
                               >
                                 Update

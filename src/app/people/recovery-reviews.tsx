@@ -42,7 +42,7 @@ export function Reviews({ rows, role }: { rows: ReviewRow[]; role: string }) {
     <ModalError.Provider value={notice && !notice.ok ? notice.error : null}>
     <div className="space-y-2 p-2">
       {notice && <p className={`text-xs ${notice.ok ? "text-emerald-700" : "text-red-700"}`}>{notice.ok ? notice.message : notice.error}</p>}
-      <table className="w-full min-w-[44rem] text-xs">
+      <table className="phone-list w-full min-w-[44rem] text-xs">
         <thead className="border-b border-border/50">
           <tr>
             <th className={TH}>Review</th>
@@ -72,7 +72,7 @@ export function Reviews({ rows, role }: { rows: ReviewRow[]; role: string }) {
                 {r.benefit}
                 <span className="block text-[11px] text-muted-foreground">{r.detail}</span>
               </td>
-              <td className={TD}>
+              <td className={`${TD} at-end at-top`}>
                 <Badge
                   variant={
                     r.status.startsWith("PENDING")
@@ -86,7 +86,7 @@ export function Reviews({ rows, role }: { rows: ReviewRow[]; role: string }) {
                 </Badge>
                 {r.decided && <span className="block text-[11px] text-muted-foreground">{r.decided}</span>}
               </td>
-              <td className={`${TD} whitespace-nowrap text-right`}>
+              <td className={`${TD} at-full whitespace-nowrap text-right`}>
                 {canDecide(r) && (
                   <span className="flex justify-end gap-1">
                     <Button size="sm" onClick={() => setDeciding({ row: r, yes: true })}>

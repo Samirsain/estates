@@ -27,6 +27,8 @@ export type PersonDetails = {
   fullName: string;
   /** Member profile only; left out on a Customer's page, so it is untouched there. */
   nickname?: string;
+  instagram?: string;
+  facebook?: string;
   mobile: string;
   altMobile: string;
   email: string;
@@ -48,6 +50,8 @@ export type PersonDetails = {
 const snapshot = (p: {
   fullName: string;
   nickname: string | null;
+  instagram: string | null;
+  facebook: string | null;
   primaryMobile: string;
   altMobile: string | null;
   email: string | null;
@@ -62,6 +66,8 @@ const snapshot = (p: {
 }) => ({
   fullName: p.fullName,
   nickname: p.nickname,
+  instagram: p.instagram,
+  facebook: p.facebook,
   primaryMobile: p.primaryMobile,
   altMobile: p.altMobile,
   email: p.email,
@@ -161,6 +167,8 @@ export async function updatePersonDetailsAction(
           data: {
             fullName,
             nickname: input.nickname === undefined ? undefined : input.nickname.trim() || null,
+            instagram: input.instagram === undefined ? undefined : input.instagram.trim() || null,
+            facebook: input.facebook === undefined ? undefined : input.facebook.trim() || null,
             primaryMobile: primaryMobile || before.primaryMobile,
             altMobile: keepMobiles && !altMobile ? undefined : altMobile || null,
             email: email || null,

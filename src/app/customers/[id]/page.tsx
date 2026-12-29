@@ -582,7 +582,7 @@ export default async function CustomerDetailPage({
             <div className="overflow-x-auto">
               {/* Owner 3 Nov — the same fixed columns as Loyalty Points below,
                   so Booking ID and Plot line up in both tables. */}
-              <table className="w-full min-w-[46rem] table-fixed text-xs">
+              <table className="phone-list w-full min-w-[46rem] table-fixed text-xs">
                 <thead className="border-b border-border/50">
                   <tr>
                     <th className={`${CTH} w-[14%]`}>Booking ID</th>
@@ -636,13 +636,13 @@ export default async function CustomerDetailPage({
                             {b.project.projectCode} · {b.project.name}
                           </span>
                         </td>
-                        <td className={CTD}>
+                        <td className={`${CTD} at-end`}>
                           <span className="font-medium">{words(b.status)}</span>
                           <span className={`${SUB} tabular-nums`}>
                             {b.paymentReceivedPercent.toString()}% received
                           </span>
                         </td>
-                        <td className={CTD}>
+                        <td className={`${CTD} at-end`}>
                           <span className="font-medium">
                             {mine?.role === "ADDITIONAL" ? "Additional" : "Primary"}
                             <span className="tabular-nums">
@@ -666,7 +666,7 @@ export default async function CustomerDetailPage({
                             </span>
                           )}
                         </td>
-                        <td className={CTD}>
+                        <td className={CTD} data-label="Sold By">
                           {b.soldByType === "THREE_PERCENT_CLUB" || !seller ? (
                             <span className="font-medium">3% Club</span>
                           ) : (
@@ -681,7 +681,7 @@ export default async function CustomerDetailPage({
                             </>
                           )}
                         </td>
-                        <td className={CTD}>
+                        <td className={`${CTD} ${done ? "at-end" : "at-none"}`}>
                           {done ? (
                             <>
                               <span className="font-medium">
@@ -712,7 +712,7 @@ export default async function CustomerDetailPage({
             <p className="text-xs text-muted-foreground">No commission records yet.</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[46rem] table-fixed text-xs">
+              <table className="phone-list w-full min-w-[46rem] table-fixed text-xs">
                 <thead className="border-b border-border/50">
                   <tr>
                     <th className={`${CTH} w-[14%]`}>Booking ID</th>
@@ -760,7 +760,7 @@ export default async function CustomerDetailPage({
                       </td>
                       {/* Who bought: "Self" on a repeat purchase, the closed
                           Customer's name and ID on a Customer-closing one. */}
-                      <td className={CTD}>
+                      <td className={CTD} data-label="Buyer">
                         {c.beneficiaryRole === "REPEAT_PURCHASE_CUSTOMER" ||
                         (c.booking && c.booking.primaryPersonId === personId) ? (
                           <span className="font-medium">Self</span>
@@ -783,10 +783,10 @@ export default async function CustomerDetailPage({
                         {/* A Customer who is also a Member can earn other commission here too. */}
                         {c.type !== "LOYALTY" && <span className={SUB}>{words(c.type)} commission</span>}
                       </td>
-                      <td className={`${CTD} font-medium tabular-nums`}>
+                      <td className={`${CTD} at-end font-medium tabular-nums`}>
                         {saleCommissionPrivate(c.type) ? "Set by MD" : commissionRateLabel(c.percent)}
                       </td>
-                      <td className={CTD}>
+                      <td className={`${CTD} at-end`}>
                         {eligibilityLabel(c.eligibility)}
                         {c.holdReason && (
                           <span className="block text-[11px] text-amber-700">{c.holdReason === "RECOVERY_OUTSTANDING"
@@ -798,7 +798,7 @@ export default async function CustomerDetailPage({
                       </td>
                       {/* The Member profile's Payout: Paid with its date, or Mark
                           Paid / Pay Early for whoever can take that step. */}
-                      <td className={CTD}>
+                      <td className={`${CTD} at-end`}>
                         <PayoutCell
                           payment={c.payment}
                           paidOn={c.paidOn}

@@ -51,11 +51,11 @@ export function NotificationBell() {
     >
       <DropdownMenuTrigger
         aria-label={unread ? `Notifications, ${unread} new` : "Notifications"}
-        className="relative rounded-lg p-2 text-muted-foreground hover:bg-accent"
+        className="relative rounded-lg p-2 text-muted-foreground hover:bg-accent max-md:p-3"
       >
         <Bell className="h-4 w-4" />
         {unread > 0 && (
-          <span className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-primary px-1 text-center text-[10px] font-semibold leading-4 text-primary-foreground">
+          <span className="absolute -right-0.5 -top-0.5 max-md:right-0.5 max-md:top-0.5 min-w-4 rounded-full bg-primary px-1 text-center text-[10px] font-semibold leading-4 text-primary-foreground">
             {unread > 9 ? "9+" : unread}
           </span>
         )}

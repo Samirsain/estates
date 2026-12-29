@@ -18,6 +18,31 @@ export function readMemberBusiness(f: FormData): MemberBusinessInput {
   };
 }
 
+/** Nickname, Instagram, Facebook — one row of three (owner, 29 Dec 2026). */
+export function MemberSocialFields({
+  nickname = "",
+  instagram = "",
+  facebook = "",
+}: {
+  nickname?: string;
+  instagram?: string;
+  facebook?: string;
+}) {
+  return (
+    <div className="grid gap-3 sm:grid-cols-3">
+      <Field label="Nickname">
+        <Input name="nickname" maxLength={100} placeholder="Optional" defaultValue={nickname} />
+      </Field>
+      <Field label="Instagram">
+        <Input name="instagram" maxLength={200} placeholder="Optional" autoCapitalize="none" spellCheck={false} defaultValue={instagram} />
+      </Field>
+      <Field label="Facebook">
+        <Input name="facebook" maxLength={200} placeholder="Optional" autoCapitalize="none" spellCheck={false} defaultValue={facebook} />
+      </Field>
+    </div>
+  );
+}
+
 export function MemberBusinessFields({
   firmName = "",
   dealsIn = [],

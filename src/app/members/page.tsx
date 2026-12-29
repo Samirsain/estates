@@ -6,6 +6,7 @@ import { can } from "@/lib/security/permissions";
 import { maskAadhaar, maskMobile, maskPan } from "@/lib/security/identity";
 import { canViewField } from "@/lib/security/permissions";
 import { experienceSince } from "@/lib/domain/commission";
+import { firmOrHandles } from "@/lib/domain/member-business";
 import MembersClient, { type MemberRowView } from "./members-client";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +20,6 @@ export default async function MembersPage() {
     db.memberProfile.findMany({
       include: {
         person: true,
-        invitedByMember: { include: { person: true } },
         _count: { select: { invitedMembers: true, introducedCustomers: true } },
       },
       orderBy: { memberId: "asc" },
@@ -58,14 +58,7 @@ export default async function MembersPage() {
     activationDate: m.activationDate?.toISOString() ?? null,
     // Derived on every read, never stored — see experienceSince.
     experience: experienceSince(m.activationDate)?.label ?? null,
-    // The Member ID identifies, the name is who that is. Two facts, two lines.
-    invitedBy: m.invitedByMember
-      ? {
-          id: m.invitedByMember.id,
-          memberId: m.invitedByMember.memberId,
-          name: m.invitedByMember.person.fullName,
-        }
-      : null,
+    firmOrHandles: firmOrHandles(m.person),
     reraStatus: m.reraStatus,
     reraNumber: m.reraNumber,
     reraExpiryDate: m.reraExpiryDate?.toISOString() ?? null,

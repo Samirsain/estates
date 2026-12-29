@@ -27,7 +27,7 @@ import { type StaffRole } from "@/lib/tasks";
 import { changeLandInquiryStageAction, changeLandInquiryStatusAction } from "./actions";
 
 const filterClass =
-  "h-9 w-auto appearance-none rounded-lg border border-input bg-card pl-3 pr-8 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
+  "h-9 w-auto max-md:h-10 appearance-none rounded-lg border border-input bg-card pl-3 pr-8 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
 
 export type LandInquiryRowView = {
   id: string;
@@ -116,7 +116,7 @@ export default function LandInquiriesClient({
           }}
         >
           <Input
-            className="h-9 w-72"
+            className="h-9 w-72 max-md:h-10 max-md:w-full"
             placeholder="Search Inquiry No., owner, mobile, District, Tehsil or Khasra"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -155,7 +155,7 @@ export default function LandInquiriesClient({
           {/* Fixed layout, as on the Dashboard: widths are set once here, so a
               long name or address cannot re-cut every column under it, and
               each row's first line sits level with the heading's text. */}
-          <table className="w-full min-w-[68rem] table-fixed text-xs">
+          <table className="phone-list w-full min-w-[68rem] table-fixed text-xs max-md:[--row-x:0.75rem]">
             <colgroup>
               <col className="w-[10%]" />
               <col className="w-[9%]" />
@@ -196,10 +196,10 @@ export default function LandInquiriesClient({
                         </span>
                       )}
                     </td>
-                    <td className="whitespace-nowrap px-3 py-2.5 tabular-nums">{row.date}</td>
+                    <td className="at-end whitespace-nowrap px-3 py-2.5 tabular-nums">{row.date}</td>
                     {/* Who it came from leads, and what they are sits under it.
                         A 3% Club inquiry has no person, so it prints once. */}
-                    <td className="px-3 py-2.5">
+                    <td className="px-3 py-2.5" data-label="Received From">
                       {row.sourcePersonId ? (
                         <Link
                           href={`/people/${row.sourcePersonId}`}
@@ -219,8 +219,8 @@ export default function LandInquiriesClient({
                         </span>
                       )}
                     </td>
-                    <td className="px-3 py-2.5">
-                      <span className="flex min-w-0 items-baseline gap-1">
+                    <td className="px-3 py-2.5" data-label="Owner">
+                      <span className="flex min-w-0 items-baseline gap-1 max-md:inline-flex">
                         <span className="truncate" title={row.primaryOwner ?? undefined}>
                           {row.primaryOwner ?? "—"}
                         </span>
@@ -241,8 +241,8 @@ export default function LandInquiriesClient({
                         </span>
                       )}
                     </td>
-                    <td className="px-3 py-2.5 tabular-nums">{row.area ?? "—"}</td>
-                    <td className="px-3 py-2.5">
+                    <td className={`px-3 py-2.5 tabular-nums ${row.area ? "at-end" : "at-none"}`}>{row.area ?? "—"}</td>
+                    <td className="at-end at-top px-3 py-2.5">
                       <StatusCell row={row} canManage={canManage} canReopen={canReopen} />
                     </td>
                   </tr>
@@ -373,7 +373,7 @@ function StatusCell({
   return (
     <>
       {/* The arrow takes the select's own ink: green on Approved. */}
-      <SelectArrow className={`-my-2 -ml-2 ${current === "APPROVED" ? "text-emerald-700" : ""}`}>
+      <SelectArrow className={`-my-2 -ml-2 max-md:mb-0 max-md:mt-0 ${current === "APPROVED" ? "text-emerald-700" : ""}`}>
         <select
           className={`h-8 w-28 appearance-none rounded-lg border pl-2 pr-7 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:opacity-60 ${LIST_STATUS[current].select}`}
           value={current}

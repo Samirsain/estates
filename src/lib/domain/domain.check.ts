@@ -175,7 +175,7 @@ import { primaryRoadSide, sketchEdges } from "./plot-sketch.ts";
 import { allocate, CREDIT_REASON, creditStatus, validateTripSettings, type AllocatableCredit } from "./trip.ts";
 import { MAX_TOKENS, allocate as allocateTokens, tokenFigures, validateBusinessDay, validateTokenQuantity } from "./tokens.ts";
 import { createsInviteCycle } from "./network.ts";
-import { cleanDealsIn, cleanExperience, dealsInLabel, experienceLabel } from "./member-business.ts";
+import { cleanDealsIn, cleanExperience, dealsInLabel, experienceLabel, firmOrHandles } from "./member-business.ts";
 
 /** Reads the reason off a failed Check so the assertions stay one-liners. */
 const asReason = (check: Check) => (check.ok ? "" : check.reason);
@@ -3130,6 +3130,15 @@ assert.equal(experienceLabel("10+"), "Above 10 years");
 assert.equal(experienceLabel("1"), "1 year");
 assert.equal(experienceLabel("12"), "12 years");
 assert.equal(experienceLabel(null), "");
+{
+  const cell = (firmName: string | null, instagram: string | null, facebook: string | null) =>
+    firmOrHandles({ firmName, instagram, facebook }).map((l) => l.text).join(" / ");
+  assert.equal(cell("FIRM", "@insta", "fb"), "@insta / fb"); // both handles: no firm name
+  assert.equal(cell("FIRM", "@insta", null), "FIRM / @insta");
+  assert.equal(cell("FIRM", null, "fb"), "FIRM / fb");
+  assert.equal(cell("FIRM", null, null), "FIRM");
+  assert.equal(cell(null, null, null), "");
+}
 
 /* ---------------------------------------------- full audit, 7 Nov 2026 */
 

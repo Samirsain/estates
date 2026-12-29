@@ -698,7 +698,8 @@ export default async function PlotDetailPage({ params }: { params: Promise<{ plo
               </Badge>
             ))}
           </div>
-          <div className="flex flex-wrap items-center justify-end gap-2">
+          {/* One row a finger swipes on a phone. */}
+          <div className="flex flex-wrap items-center justify-end gap-2 max-md:w-full max-md:flex-nowrap max-md:justify-start max-md:gap-1.5 max-md:[&>*]:px-2.5 max-md:overflow-x-auto max-md:py-1 max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden max-md:[&>*]:shrink-0">
             <HistoryButton
               rows={history.map((h) => ({ at: formatIstDateTime(h.at), title: h.title, detail: h.detail, by: h.by }))}
             />
@@ -800,7 +801,7 @@ export default async function PlotDetailPage({ params }: { params: Promise<{ plo
                   sides, so its square feet come first. */}
               <Stat
                 label="Size & Area"
-                className="text-center"
+                className="text-center max-md:text-left"
                 value={
                   <span className="grid grid-cols-[auto_auto] gap-x-4">
                     {/* Irregular sides as measured, then the averaged size (owner, 2 Dec 2026). */}
@@ -967,7 +968,7 @@ export default async function PlotDetailPage({ params }: { params: Promise<{ plo
           ) : (
             <MaybeMore count={deals.length - FIRST}>
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[36rem] text-xs">
+                <table className="phone-list w-full min-w-[36rem] text-xs">
                   <thead className="border-b border-border/60">
                     <tr>
                       <th className={CTH}>Deal</th>
@@ -981,8 +982,8 @@ export default async function PlotDetailPage({ params }: { params: Promise<{ plo
                       <tr key={d.key} className={i >= FIRST ? "hidden group-data-[open]/more:table-row" : undefined}>
                         <td className={CTD}>{d.what}</td>
                         <td className={CTD}>{d.who}</td>
-                        <td className={CTD}>{d.outcome}</td>
-                        <td className={`${CTD} whitespace-nowrap tabular-nums text-muted-foreground`}>{formatIst(d.at)}</td>
+                        <td className={`${CTD} at-end`}>{d.outcome}</td>
+                        <td className={`${CTD} at-end whitespace-nowrap tabular-nums text-muted-foreground`}>{formatIst(d.at)}</td>
                       </tr>
                     ))}
                   </tbody>

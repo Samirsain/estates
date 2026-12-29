@@ -64,7 +64,7 @@ export function Modal({
           type="button"
           aria-label="Close"
           onClick={() => ref.current?.close()}
-          className="absolute right-3 top-3 inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+          className="absolute right-3 top-3 inline-flex h-7 w-7 max-md:right-2 max-md:top-2 max-md:h-10 max-md:w-10 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
         >
           <X className="h-4 w-4" />
         </button>
@@ -100,4 +100,4 @@ export function Field({ label, children }: { label: string; children: React.Reac
  * on these forms is typed, never nudged by a stray click.
  */
 export const inputClass =
-  `h-9 w-full rounded-lg border border-input bg-card px-3 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${NO_STEPPER}`;
+  `h-9 w-full rounded-lg border border-input bg-card px-3 text-xs max-md:h-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${NO_STEPPER}`;

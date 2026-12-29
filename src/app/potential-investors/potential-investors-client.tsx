@@ -106,14 +106,14 @@ export default function PotentialInvestorsClient({
         </header>
 
         <Input
-          className="h-9 w-72"
+          className="h-9 w-72 max-md:h-10 max-md:w-full"
           placeholder="Search name, mobile or city"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[46rem] border-collapse text-xs">
+          <table className="phone-list w-full min-w-[46rem] border-collapse text-xs">
             <thead className="text-left text-[11px] uppercase tracking-wide text-muted-foreground">
               <tr className="border-b border-border">
                 <th className="px-3 py-1.5">Name</th>
@@ -141,17 +141,17 @@ export default function PotentialInvestorsClient({
                 >
                   <td className="truncate font-semibold text-foreground" title={row.name}>{row.name}</td>
                   <td className="whitespace-nowrap">{row.mobile}</td>
-                  <td className="whitespace-nowrap">{row.altMobile || "—"}</td>
-                  <td className="truncate" title={row.city}>{row.city || "—"}</td>
-                  <td className="whitespace-nowrap text-muted-foreground">{row.addedOn}</td>
-                  <td className="whitespace-nowrap text-right">
+                  <td className={`whitespace-nowrap ${row.altMobile ? "" : "at-none"}`} data-label="Alternate Mobile">{row.altMobile || "—"}</td>
+                  <td className={`truncate ${row.city ? "at-end" : "at-none"}`} title={row.city}>{row.city || "—"}</td>
+                  <td className="whitespace-nowrap text-muted-foreground" data-label="Added on">{row.addedOn}</td>
+                  <td className="at-end at-top whitespace-nowrap text-right">
                     {canManage && (<>
                     <button
                       type="button"
                       aria-label={`Edit ${row.name}`}
                       title="Edit"
                       onClick={() => open({ kind: "EDIT", row })}
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                      className="inline-flex h-7 w-7 max-md:h-9 max-md:w-9 items-center justify-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
                     >
                       <Pencil className="h-3.5 w-3.5" />
                     </button>
@@ -160,7 +160,7 @@ export default function PotentialInvestorsClient({
                       aria-label={`Delete ${row.name}`}
                       title="Delete"
                       onClick={() => open({ kind: "DELETE", row })}
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                      className="inline-flex h-7 w-7 max-md:h-9 max-md:w-9 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>

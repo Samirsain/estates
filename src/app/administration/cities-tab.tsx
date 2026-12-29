@@ -59,7 +59,7 @@ export function CitiesTab({ rows, onResult }: { rows: CityRow[]; onResult: (r: C
     <Card className="space-y-2 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Input
-          className="h-8 w-56 text-xs"
+          className="h-8 w-56 text-xs max-md:h-10 max-md:w-full"
           aria-label="Search city, code or state"
           placeholder="Search city, code or state"
           value={filter}

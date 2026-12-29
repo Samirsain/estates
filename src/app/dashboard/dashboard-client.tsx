@@ -219,19 +219,21 @@ export default function DashboardClient({
             aria-label="Task"
             value={taskType}
             onChange={(e) => setTaskType(e.target.value)}
-            className="h-8 max-w-full rounded-xl border border-border/60 bg-secondary/50 px-3 text-xs font-semibold text-foreground outline-none focus:ring-2 focus:ring-primary/40"
+            className="h-8 max-w-full rounded-xl border border-border/60 bg-secondary/50 px-3 max-md:h-10 max-md:w-full text-xs font-semibold text-foreground outline-none focus:ring-2 focus:ring-primary/40"
           >
             <option value="">All Tasks</option>
             {taskTypes.map((t) => (
               <option key={t}>{t}</option>
             ))}
           </select>
+          {/* One row a finger swipes on a phone, instead of three. */}
+          <div className="contents max-md:-mx-4 max-md:flex max-md:w-[calc(100%+2rem)] max-md:gap-2 max-md:overflow-x-auto max-md:px-4 max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden">
           {VIEWS.filter((v) => paymentTrial || v.id !== "VERIFY").map((v) => (
             <button
               key={v.id}
               onClick={() => setView(v.id)}
               aria-pressed={view === v.id}
-              className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+              className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors max-md:h-10 max-md:shrink-0 ${
                 view === v.id
                   ? "border-primary/40 bg-primary/15 text-primary"
                   : "border-border/60 text-muted-foreground hover:bg-accent"
@@ -240,6 +242,7 @@ export default function DashboardClient({
               {v.label}
             </button>
           ))}
+          </div>
           {view === "RANGE" && (
             <div className="inline-flex max-w-full items-center gap-0 overflow-hidden rounded-xl border border-border/60 bg-secondary/50">
               <input
@@ -311,7 +314,7 @@ export default function DashboardClient({
             {/* Fixed layout: auto layout let one long project name or task
                 line re-cut every column under it, so the same field sat at a
                 different x in every row. Widths are set once, here. */}
-            <table className="w-full min-w-[68rem] table-fixed text-xs">
+            <table className="phone-list w-full min-w-[68rem] table-fixed text-xs max-md:[--row-x:0.75rem]">
               <colgroup>
                 <col className="w-[18%]" />
                 <col className="w-[11%]" />
@@ -359,7 +362,7 @@ export default function DashboardClient({
                       {/* Owner 2 Nov — Plot No. · Type, the Project (code first, 18 Nov) under it.
                           The number is the way into the Plot, as everywhere
                           else it is printed. */}
-                      <td className={`py-2 pl-3 pr-2 ${state.row}`}>
+                      <td className={`py-2 pl-3 pr-2 ${state.row} ${task.subject?.plot ? "" : "at-none"}`}>
                         <span className="block truncate" title={task.subject?.plot ?? undefined}>
                           {task.subject?.plotId && task.subject.plot ? (
                             <Link href={`/plots/${task.subject.plotId}`} className="font-semibold text-primary hover:underline">
@@ -383,10 +386,10 @@ export default function DashboardClient({
                       </td>
                       {/* The reference is the row's handle: it opens the whole
                           task, which no column has room to print. */}
-                      <td className="px-2 py-2">
+                      <td className="at-end px-2 py-2">
                         <button
                           type="button"
-                          className="block w-full truncate text-left font-medium text-primary underline-offset-2 hover:underline"
+                          className="block w-full truncate text-left max-md:text-right font-medium text-primary underline-offset-2 hover:underline"
                           title={`${reference} — open task details`}
                           onClick={() => setDetailing(task)}
                         >
@@ -395,7 +398,7 @@ export default function DashboardClient({
                       </td>
                       {/* The Member or Customer ID, and the name beside it,
                           both open the Person they belong to. */}
-                      <td className="px-2 py-2">
+                      <td className={`at-end px-2 py-2 ${task.subject?.partyRef && task.subject.partyRef !== reference ? "" : "at-none"}`}>
                         <span className="block truncate" title={task.subject?.partyRef ?? undefined}>
                           {task.subject?.partyRef ? (
                             <PersonLink
@@ -407,7 +410,7 @@ export default function DashboardClient({
                           )}
                         </span>
                       </td>
-                      <td className="px-2 py-2">
+                      <td className={`px-2 py-2 ${task.subject?.partyName ? "" : "at-none"}`}>
                         <span className="block truncate" title={task.subject?.partyName ?? undefined}>
                           {task.subject?.partyName ? (
                             <PersonLink
@@ -420,7 +423,7 @@ export default function DashboardClient({
                           )}
                         </span>
                       </td>
-                      <td className="px-2 py-2">
+                      <td className="at-top px-2 py-2">
                         {/* The one column that wraps. Everything else on the
                             row is a reference or a name and reads at a glance
                             cut short; the task itself does not, so it takes
@@ -441,7 +444,7 @@ export default function DashboardClient({
                           scans this column for. An overdue or urgent date is
                           itself the red or yellow pill, so the row keeps its
                           height; the word stays on hover and for screen readers. */}
-                      <td className="whitespace-nowrap px-2 py-2 text-muted-foreground">
+                      <td className="at-end at-top whitespace-nowrap px-2 py-2 text-muted-foreground">
                         {state.label ? (
                           // Pulled out by its own padding and border, so the
                           // date sits under the heading and on the row's line.
@@ -462,13 +465,13 @@ export default function DashboardClient({
                       </td>
                       {/* Name on the line, role under it: the two together
                           overflowed a column this narrow on one line. */}
-                      <td className="px-2 py-2 text-muted-foreground">
+                      <td className="at-line px-2 py-2 text-muted-foreground">
                         <span className="block truncate" title={task.assigneeName}>
                           {task.assigneeName}
                         </span>
                         <span className="block truncate text-[11px]">{task.assigneeRole}</span>
                       </td>
-                      <td className="py-2 pl-2 pr-3">
+                      <td className="at-end py-2 pl-2 pr-3">
                         <span className="flex items-center justify-end gap-1.5 whitespace-nowrap">
                           {task.status === "COMPLETED" ? (
                             <span className="flex items-center gap-1 whitespace-nowrap text-emerald-700">
@@ -646,7 +649,7 @@ function TaskDetailsDialog({ task, history, onClose }: { task: Task; history?: b
     <Modal title={task.title} description={task.record.name} onClose={onClose}>
       <dl className="divide-y divide-border/60 text-xs">
         {rows.map(([label, value]) => (
-          <div key={label} className="grid grid-cols-[10rem_1fr] gap-3 py-2">
+          <div key={label} className="grid grid-cols-[10rem_1fr] gap-3 py-2 max-md:grid-cols-[7rem_1fr]">
             <dt className="text-muted-foreground">{label}</dt>
             <dd className="break-words font-medium">{value}</dd>
           </div>
@@ -660,7 +663,7 @@ function TaskDetailsDialog({ task, history, onClose }: { task: Task; history?: b
           ) : (
             <ul className="max-h-48 space-y-1 overflow-y-auto">
               {events.map((e, i) => (
-                <li key={i} className="grid grid-cols-[8.5rem_1fr] gap-2">
+                <li key={i} className="grid grid-cols-[8.5rem_1fr] gap-2 max-md:grid-cols-[6rem_1fr]">
                   <span className="tabular-nums text-muted-foreground">{formatIst(e.at)}</span>
                   <span>
                     {e.action.replaceAll("_", " ").toLowerCase()} · {e.actorRef}

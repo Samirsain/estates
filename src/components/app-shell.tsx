@@ -16,11 +16,13 @@ import {
   ExternalLink,
   Globe,
   LandPlot,
+  Menu,
   Network,
   Search,
   Settings,
   TrendingUp,
   Users,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -167,6 +169,40 @@ export function AppShell({
   // Following a link has answered the question the menu was open for.
   React.useEffect(() => setMenuOpen(false), [pathname]);
 
+  // On a phone the menu is a drawer: focus goes in with it and comes back out.
+  // On the desktop rail both buttons are display:none, so focus() does nothing.
+  const menuButton = React.useRef<HTMLButtonElement>(null);
+  const closeButton = React.useRef<HTMLButtonElement>(null);
+  const closeMenu = () => {
+    setMenuOpen(false);
+    menuButton.current?.focus();
+  };
+
+  // A phone's tab row is wider than the screen; bring the current tab into it.
+  const tabs = React.useRef<HTMLElement>(null);
+  React.useEffect(() => {
+    const row = tabs.current;
+    const tab = row?.querySelector<HTMLElement>("[aria-current=page]");
+    if (row && tab) row.scrollLeft = tab.offsetLeft - (row.clientWidth - tab.offsetWidth) / 2;
+  }, [pathname]);
+
+  const account = (className: string) => (
+    <a href="/account" className={`hover:opacity-80 ${className}`} title="My Account">
+      <p className="text-xs font-semibold leading-tight">{actorName}</p>
+      <p className="text-[10px] text-muted-foreground">
+        {/* A User ID that is the role itself (MD) says it once. */}
+        {staffAccountId === role ? role : `${staffAccountId} · ${role}`}
+      </p>
+    </a>
+  );
+  const signOutButton = (className?: string) => (
+    <form action={signOut} className={className}>
+      <Button type="submit" variant="outline" size="sm">
+        Sign out
+      </Button>
+    </form>
+  );
+
   // A menu link is followed from the open rail, but the next page's rail is
   // closed: the moving outline went 215px to 40px and hung over the tab bar on
   // the way. Just before the old page is captured, close its rail so the
@@ -204,40 +240,51 @@ export function AppShell({
         <button
           type="button"
           aria-label="Close menu"
-          className="fixed inset-0 z-40 hidden cursor-default md:block"
-          onClick={() => setMenuOpen(false)}
+          className="fixed inset-0 z-40 cursor-default max-md:z-[45] max-md:touch-none max-md:bg-black/40"
+          onClick={closeMenu}
         />
       )}
 
       <aside
         onKeyDown={(event) => {
-          if (event.key === "Escape") setMenuOpen(false);
+          if (event.key === "Escape") closeMenu();
         }}
-        // Below md the rail is one row: the logo, then the links beside it.
-        className={`chrome-surface z-50 flex items-center border-b border-border/50 md:block md:sticky md:top-0 md:h-screen md:overflow-hidden md:border-b-0 md:border-r md:transition-[width] md:ease-house md:motion-reduce:transition-none ${
+        // Below md it is a drawer behind the header's menu button.
+        className={`chrome-surface z-50 border-r border-border/50 ease-house motion-reduce:transition-none max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:flex max-md:w-72 max-md:flex-col max-md:duration-200 md:sticky md:top-0 md:h-screen md:overflow-hidden md:transition-[width] ${
           // Opening takes the longer beat; closing is quicker, as exits are.
-          menuOpen ? "md:w-60 md:duration-[280ms]" : "md:w-14 md:duration-200"
+          menuOpen
+            ? "max-md:transition-transform md:w-60 md:duration-[280ms]"
+            : "max-md:invisible max-md:-translate-x-full max-md:transition-[transform,visibility] md:w-14 md:duration-200"
         }`}
       >
         <div className="flex shrink-0 items-center gap-3 px-4 py-3 md:py-4">
           <a href="/" aria-label="Home" className="shrink-0">
             <img src="/logo.svg" alt="" className="h-6 w-6" />
           </a>
-          <div className={`hidden whitespace-nowrap md:block ${railLabel(menuOpen)}`} style={railDelay(menuOpen, 0)}>
+          <div className={`whitespace-nowrap ${railLabel(menuOpen)}`} style={railDelay(menuOpen, 0)}>
             <p className="text-sm font-bold tracking-tight gradient-text">
               3% REAL ESTATE CLUB
             </p>
           </div>
+          <button
+            ref={closeButton}
+            type="button"
+            aria-label="Close menu"
+            onClick={closeMenu}
+            className="-mr-2 ml-auto inline-flex h-10 w-10 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 md:hidden"
+          >
+            <X className="h-5 w-5" />
+          </button>
         </div>
 
-        <nav className={`flex min-w-0 flex-1 gap-1 overflow-x-auto py-2 pr-3 md:flex-col md:overflow-y-auto md:overflow-x-hidden md:px-3 md:pb-3 md:pt-0 md:[mask-image:none] ${SWIPE}`}>
+        <nav className="flex min-w-0 flex-1 flex-col gap-1 overflow-y-auto overflow-x-hidden px-3 pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {NAV.filter(
             (item) => !("admin" in item && item.admin) || canAdminister
           ).map(
             (item, i) => {
               const active = isOn(pathname, item.href);
               return (
-                <div key={item.label} className="min-w-max md:min-w-0">
+                <div key={item.label} className="min-w-0">
                   <a
                     href={item.href ?? undefined}
                     aria-disabled={!item.href}
@@ -261,7 +308,7 @@ export function AppShell({
                     // classes made icons lurch 88px as the rail closed, and
                     // 36px rows open vs 40px closed made them jump vertically.
                     // A press gives, as a Button does.
-                    className={`relative flex items-center gap-2 rounded-xl px-3 py-2 text-sm transition-[color,background-color,transform] duration-150 ease-house motion-safe:active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 md:h-10 md:w-full md:min-w-10 ${
+                    className={`relative flex items-center gap-2 rounded-xl px-3 py-2 text-sm transition-[color,background-color,transform] duration-150 ease-house motion-safe:active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 max-md:h-11 md:h-10 md:w-full md:min-w-10 ${
                       active
                         ? "font-semibold text-primary"
                         : item.href
@@ -304,14 +351,33 @@ export function AppShell({
             }
           )}
         </nav>
+
+        {/* A phone's header has room for the search and the bell only. */}
+        <div className="flex items-center justify-between gap-3 border-t border-border/50 px-4 py-3 md:hidden">
+          {account("min-w-0")}
+          {signOutButton()}
+        </div>
       </aside>
 
       <div className="flex min-w-0 flex-col">
         <header className="chrome-surface sticky top-0 z-40 border-b border-border/50">
-          <div className="flex flex-wrap items-center gap-3 px-5 pt-3">
+          <div className="flex flex-wrap items-center gap-3 px-5 pt-3 max-md:gap-2 max-md:px-4 max-md:pt-2">
+            <button
+              ref={menuButton}
+              type="button"
+              aria-label="Open menu"
+              aria-expanded={menuOpen}
+              onClick={() => {
+                setMenuOpen(true);
+                requestAnimationFrame(() => closeButton.current?.focus());
+              }}
+              className="-ml-2.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 md:hidden"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
             <form
               role="search"
-              className="relative min-w-[12rem] flex-1"
+              className="relative min-w-[12rem] flex-1 max-md:min-w-0"
               onSubmit={async (e) => {
                 e.preventDefault();
                 const q = String(new FormData(e.currentTarget).get("q") ?? "");
@@ -338,18 +404,8 @@ export function AppShell({
             </form>
             <div className="flex items-center gap-3">
               <NotificationBell />
-              <a href="/account" className="text-right hover:opacity-80" title="My Account">
-                <p className="text-xs font-semibold leading-tight">{actorName}</p>
-                <p className="text-[10px] text-muted-foreground">
-                  {/* A User ID that is the role itself (MD) says it once. */}
-                  {staffAccountId === role ? role : `${staffAccountId} · ${role}`}
-                </p>
-              </a>
-              <form action={signOut}>
-                <Button type="submit" variant="outline" size="sm">
-                  Sign out
-                </Button>
-              </form>
+              {account("text-right max-md:hidden")}
+              {signOutButton("max-md:hidden")}
             </div>
           </div>
           {/* Tabs, not solid buttons: solid pills are what actions look like
@@ -362,7 +418,7 @@ export function AppShell({
               DESIGN §1 says not to reintroduce a standalone calculator; the
               owner asked for it anyway. It reads Plot dimensions and stores
               nothing. */}
-          <nav aria-label="Task List, Plots & Sales" className={`flex gap-1 overflow-x-auto px-5 pt-1 lg:[mask-image:none] ${SWIPE}`}>
+          <nav ref={tabs} aria-label="Task List, Plots & Sales" className={`flex gap-1 overflow-x-auto px-5 pt-1 max-md:px-1 lg:[mask-image:none] ${SWIPE}`}>
             {TOP_LINKS.map((link) => {
               const active = isOn(pathname, link.href);
               return (

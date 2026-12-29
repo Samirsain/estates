@@ -19,7 +19,7 @@ import { enterBankDetailsAction } from "@/app/members/actions";
 import { RemarkSelect } from "@/components/ui/remark-select";
 import { useHashOpen } from "@/lib/hash-open";
 import { istDay } from "@/lib/tasks";
-import { MemberBusinessFields, readMemberBusiness } from "@/components/member-business-fields";
+import { MemberBusinessFields, MemberSocialFields, readMemberBusiness } from "@/components/member-business-fields";
 
 export function PersonDetailsEditor({
   personId,
@@ -98,7 +98,9 @@ export function PersonDetailsEditor({
                 personId,
                 {
                   fullName: get("fullName"),
-                  nickname: person.nickname === undefined ? undefined : get("nickname"),
+                  ...(person.nickname === undefined
+                    ? {}
+                    : { nickname: get("nickname"), instagram: get("instagram"), facebook: get("facebook") }),
                   mobile: get("mobile"),
                   altMobile: get("altMobile"),
                   email: get("email"),
@@ -126,9 +128,7 @@ export function PersonDetailsEditor({
               <Input name="fullName" required defaultValue={person.fullName} className={caps} />
             </Field>
             {person.nickname !== undefined && (
-              <Field label="Nickname">
-                <Input name="nickname" defaultValue={person.nickname} />
-              </Field>
+              <MemberSocialFields nickname={person.nickname} instagram={person.instagram} facebook={person.facebook} />
             )}
 
             <div className="grid gap-3 sm:grid-cols-2">

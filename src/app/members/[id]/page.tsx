@@ -742,7 +742,7 @@ export default async function MemberDetailPage({
   // Rows past `first` start hidden and open in place under <ShowMore>.
   const dealTable = (rows: DealRow[], first: number) => (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[60rem] text-xs">
+      <table className="phone-list w-full min-w-[60rem] text-xs">
         <thead className="border-b border-border/50">
           <tr>
             <th className={TH}>Booking</th>
@@ -779,7 +779,7 @@ export default async function MemberDetailPage({
                 <span className="block text-[11px] font-medium text-foreground">{d.project}</span>
                 {d.plotSize && <span className={SUB}>{d.plotSize}</span>}
               </td>
-              <td className={TD}>
+              <td className={`${TD} at-line`}>
                 {d.person ? (
                   <>
                     <PersonLink
@@ -804,12 +804,12 @@ export default async function MemberDetailPage({
                   </>
                 )}
               </td>
-              <td className={`${TD} font-medium`}>
+              <td className={`${TD} at-end at-top font-medium`}>
                 {d.status}
                 {d.statusSub && <span className={SUB}>{d.statusSub}</span>}
               </td>
-              <td className={`${TD} tabular-nums`}>{d.payment}</td>
-              <td className={TD}>
+              <td className={`${TD} at-end tabular-nums`} data-label="Payment">{d.payment}</td>
+              <td className={`${TD} at-end`}>
                 {d.lines.length ? (
                   d.lines.map((c) => lineWords(c, !oneDealType, false))
                 ) : (
@@ -872,7 +872,8 @@ export default async function MemberDetailPage({
               </Badge>
             )}
           </div>
-          <div className="flex flex-wrap items-center justify-end gap-2">
+          {/* One row a finger swipes on a phone. */}
+          <div className="flex flex-wrap items-center justify-end gap-2 max-md:w-full max-md:flex-nowrap max-md:justify-start max-md:gap-1.5 max-md:[&>*]:px-2.5 max-md:overflow-x-auto max-md:py-1 max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden max-md:[&>*]:shrink-0">
             {can(actor.role, "TASK_CREATE", actor.extraPermissions) && (
               <AddTaskButton
                 record={{ kind: "Member", id: member.id, name: `${member.memberId} · ${member.person.fullName}` }}
@@ -924,6 +925,8 @@ export default async function MemberDetailPage({
                 person={{
                   fullName: member.person.fullName,
                   nickname: member.person.nickname ?? "",
+                  instagram: member.person.instagram ?? "",
+                  facebook: member.person.facebook ?? "",
                   // Whole only for MOBILE_FULL; otherwise blank, the mask as a hint.
                   ...(canViewField(actor.role, "MOBILE_FULL", actor.extraPermissions)
                     ? { mobile: member.person.primaryMobile, altMobile: member.person.altMobile ?? "" }
@@ -1012,6 +1015,8 @@ export default async function MemberDetailPage({
         <div className="grid gap-4 md:grid-cols-3">
           <Section fill title="Contact" icon={<UserCheck className="h-3.5 w-3.5" />}>
             <Row label="Nickname" value={member.person.nickname ?? "—"} />
+            <Row label="Instagram" value={member.person.instagram ?? "—"} />
+            <Row label="Facebook" value={member.person.facebook ?? "—"} />
             <Row label="Mobile" value={contact(member.person.primaryMobile)} />
             {member.person.altMobile && (
               <Row label="Alternate Mobile" value={contact(member.person.altMobile)} />

@@ -50,6 +50,20 @@ export function cleanMemberBusiness(i: MemberBusinessInput) {
   };
 }
 
+/**
+ * The Members list's "Firm / Social" cell, top line first (owner,
+ * 29 Dec 2026): both handles leave the firm name out; otherwise the firm name
+ * and whichever handle there is.
+ */
+export function firmOrHandles(p: { firmName: string | null; instagram: string | null; facebook: string | null }) {
+  const lines = [
+    { kind: "Firm", text: p.instagram && p.facebook ? null : p.firmName },
+    { kind: "Instagram", text: p.instagram },
+    { kind: "Facebook", text: p.facebook },
+  ] as const;
+  return lines.flatMap(({ kind, text }) => (text ? [{ kind, text }] : []));
+}
+
 export function dealsInLabel(values: string[]): string {
   return DEALS_IN.filter((d) => values.includes(d.value)).map((d) => d.label).join(", ");
 }

@@ -8,7 +8,7 @@ import React from "react";
 import { safely } from "@/lib/safely";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, CheckCircle2, Eye, Plus } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Eye, Facebook, Instagram, Plus } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -31,15 +31,16 @@ import {
   type MemberDetail,
 } from "./actions";
 import { PersonPicker } from "@/components/person-picker";
-import { MemberBusinessFields, readMemberBusiness } from "@/components/member-business-fields";
+import { MemberBusinessFields, MemberSocialFields, readMemberBusiness } from "@/components/member-business-fields";
 import { RemarkSelect } from "@/components/ui/remark-select";
+import type { firmOrHandles } from "@/lib/domain/member-business";
 import { LIST_TD, LIST_TH } from "@/components/ui/list-table";
 import { cn } from "@/lib/utils";
 import type { RemarkPresetKey } from "@/lib/remark-presets";
 
 /** Filters sit inline and size to their content, unlike a form field. */
 const filterClass =
-  "h-9 w-auto rounded-lg border border-input bg-card px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
+  "h-9 w-auto rounded-lg border border-input bg-card px-3 text-sm max-md:h-10 max-md:min-w-0 max-md:flex-[1_1_40%] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
 
 export type MemberRowView = {
   id: string;
@@ -51,7 +52,7 @@ export type MemberRowView = {
   status: string;
   activationDate: string | null;
   experience: string | null;
-  invitedBy: { id: string; memberId: string; name: string } | null;
+  firmOrHandles: ReturnType<typeof firmOrHandles>;
   reraStatus: string;
   reraNumber: string | null;
   reraExpiryDate: string | null;
@@ -113,6 +114,7 @@ export default function MembersClient({
   const [search, setSearch] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState("ALL");
   const [cityFilter, setCityFilter] = React.useState("ALL");
+  const [withHandle, setWithHandle] = React.useState(false);
   const cities = [...new Set(rows.map((r) => r.city))].sort();
   const [dialog, setDialog] = React.useState<Dialog>(null);
   const [openId, setOpenId] = React.useState<string | null>(null);
@@ -123,6 +125,7 @@ export default function MembersClient({
     (r) =>
       (statusFilter === "ALL" || r.status === statusFilter) &&
       (cityFilter === "ALL" || r.city === cityFilter) &&
+      (!withHandle || r.firmOrHandles.some((l) => l.kind !== "Firm")) &&
       (search.trim() === "" ||
         `${r.memberId} ${r.name} ${r.city} ${r.reraNumber ?? ""}`
           .toLowerCase()
@@ -212,8 +215,19 @@ export default function MembersClient({
               </option>
             ))}
           </select>
+          {/* Only the Members with an Instagram or Facebook on file. */}
+          <button
+            type="button"
+            aria-pressed={withHandle}
+            onClick={() => setWithHandle((on) => !on)}
+            className={`h-9 rounded-lg border px-3 text-sm transition-colors max-md:order-1 max-md:h-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${
+              withHandle ? "border-primary/40 bg-primary/15 text-primary" : "border-input bg-card hover:bg-accent"
+            }`}
+          >
+            Influencers
+          </button>
           <Input
-            className="h-9 w-80"
+            className="h-9 w-80 max-md:h-10 max-md:w-auto max-md:flex-[1_1_12rem]"
             placeholder="Search Member ID, name, city or RERA number"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -247,7 +261,7 @@ export default function MembersClient({
         {/* Owner 2 Nov — edge to edge, equal spacing, every column centred:
             the same grid table as Customers (components/ui/list-table). */}
         <div className="overflow-x-auto">
-          <table role="table" className="grid w-full min-w-[62rem] grid-cols-[repeat(6,auto)] text-xs">
+          <table role="table" className="phone-list grid w-full min-w-[62rem] grid-cols-[repeat(6,auto)] text-xs">
             <thead role="rowgroup" className="contents text-[11px] uppercase tracking-wide text-muted-foreground">
               <tr role="row" className="contents">
                 {/* One fact per column. Position and Member since moved into
@@ -256,9 +270,9 @@ export default function MembersClient({
                     is scanned for took their place. */}
                 <th role="columnheader" className={LIST_TH}>Member ID</th>
                 <th role="columnheader" className={LIST_TH}>Name</th>
+                <th role="columnheader" className={LIST_TH}>Firm / Social</th>
                 <th role="columnheader" className={LIST_TH}>Mobile</th>
                 <th role="columnheader" className={LIST_TH}>City</th>
-                <th role="columnheader" className={LIST_TH}>Invited by</th>
                 <th role="columnheader" className={LIST_TH}>Total Deals</th>
               </tr>
             </thead>
@@ -281,7 +295,7 @@ export default function MembersClient({
                     className="group contents"
                     title={row.status === "ACTIVE" ? undefined : "Deactivated"}
                   >
-                    <td role="cell" className={td}>
+                    <td role="cell" className={cn(td, "at-end")}>
                       <button
                         type="button"
                         className="font-bold text-primary hover:underline"
@@ -292,7 +306,7 @@ export default function MembersClient({
                       </button>
                     </td>
                     <td role="cell" className={td}>
-                      <Link href={`/members/${row.id}`} className="text-foreground hover:underline">
+                      <Link href={`/members/${row.id}`} className="text-foreground hover:underline max-md:font-semibold">
                         {row.name}
                       </Link>
                       {/* These qualify the Member, not the name — they stay
@@ -301,29 +315,26 @@ export default function MembersClient({
                         <span className="block text-[11px] text-amber-800">Commission Hold</span>
                       )}
                     </td>
-                    <td role="cell" className={cn(td, "tabular-nums")}>{row.mobile}</td>
-                    <td role="cell" className={td}>{row.city}</td>
-                    {/* Two lines read like the Customers Plot cell: the code in
-                        orange, the name under it a size smaller. */}
+                    {/* Owner, 29 Dec 2026 — both handles, one over the other;
+                        else the firm name over the handle there is. The
+                        inviter is on the Member's own page. */}
                     <td role="cell" className={td}>
-                      {row.invitedBy ? (
-                        <Link href={`/members/${row.invitedBy.id}`} className="group/inviter block">
-                          <span className="block font-semibold text-primary group-hover/inviter:underline">
-                            {row.invitedBy.memberId}
-                          </span>
-                          <span className="block text-[11px] font-medium text-foreground">
-                            {row.invitedBy.name}
-                          </span>
-                        </Link>
-                      ) : (
-                        <span className="font-semibold">3% Club</span>
-                      )}
+                      {row.firmOrHandles.length === 0 && <span className="at-dash text-muted-foreground">—</span>}
+                      {row.firmOrHandles.map(({ kind, text }) => (
+                        <span key={kind} title={`${kind}: ${text}`} className="flex max-w-[14rem] items-center gap-1">
+                          {kind === "Instagram" && <Instagram aria-label="Instagram" className="h-3 w-3 shrink-0" />}
+                          {kind === "Facebook" && <Facebook aria-label="Facebook" className="h-3 w-3 shrink-0" />}
+                          <span className="truncate">{text}</span>
+                        </span>
+                      ))}
                     </td>
-                    <td role="cell" className={cn(td, "tabular-nums")}>
+                    <td role="cell" className={cn(td, "tabular-nums")}>{row.mobile}</td>
+                    <td role="cell" className={cn(td, row.city === "—" ? "at-none" : "at-end")}>{row.city}</td>
+                    <td role="cell" className={cn(td, "at-end tabular-nums")} data-label="Total Deals">
                       {row.dealCount > 0 ? (
                         <span className="font-semibold text-foreground">{row.dealCount}</span>
                       ) : (
-                        <span className="text-muted-foreground">—</span>
+                        <span className="at-dash text-muted-foreground">—</span>
                       )}
                     </td>
                   </tr>
@@ -893,6 +904,9 @@ function ActivateMemberDialogForm({
           const f = new FormData(e.currentTarget);
           onSubmitNew({
             fullName: String(f.get("fullName")),
+            nickname: String(f.get("nickname") ?? ""),
+            instagram: String(f.get("instagram") ?? ""),
+            facebook: String(f.get("facebook") ?? ""),
             mobile: String(f.get("mobile")),
             altMobile: String(f.get("altMobile") ?? ""),
             city: String(f.get("city") ?? ""),
@@ -919,6 +933,7 @@ function ActivateMemberDialogForm({
           <Field label="Full Name">
             <Input name="fullName" required placeholder="e.g. Samir Sain" className="uppercase" />
           </Field>
+          <MemberSocialFields />
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="WhatsApp Number">
               <Input name="mobile" required {...MOBILE_INPUT} />

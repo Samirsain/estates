@@ -26,6 +26,9 @@ import { ACTION_LABELS, can, type Action } from "@/lib/security/permissions";
 /** Add Member's Person, made inside the activation so a refused activation leaves nothing behind. */
 export type NewMemberPerson = {
   fullName: string;
+  nickname: string | null;
+  instagram: string | null;
+  facebook: string | null;
   mobile: string;
   city: string;
   email: string | null;
@@ -53,6 +56,9 @@ async function addMemberPerson(tx: Tx, input: NewMemberPerson) {
   const typedPan = input.pan?.trim();
   const altMobile = input.altMobile?.trim() ? normaliseMobile(input.altMobile) : null;
   const clashes = [
+    differs(found.nickname, input.nickname) && "Nickname",
+    differs(found.instagram, input.instagram) && "Instagram",
+    differs(found.facebook, input.facebook) && "Facebook",
     differs(found.email, input.email) && "Email",
     differs(found.altMobile, altMobile) && "Alternate Mobile",
     differs(found.addressLine, input.addressLine) && "Address",
@@ -84,6 +90,9 @@ async function addMemberPerson(tx: Tx, input: NewMemberPerson) {
   await tx.person.update({
     where: { id: found.id },
     data: {
+      nickname: found.nickname ?? input.nickname,
+      instagram: found.instagram ?? input.instagram,
+      facebook: found.facebook ?? input.facebook,
       city: found.city ?? input.city,
       email: found.email ?? input.email,
       altMobile: found.altMobile ?? altMobile,
