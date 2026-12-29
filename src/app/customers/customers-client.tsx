@@ -12,6 +12,7 @@ import * as Tooltip from "@radix-ui/react-tooltip";
 import { AppShell } from "@/components/app-shell";
 import { Input } from "@/components/ui/input";
 import { LIST_TD, LIST_TH } from "@/components/ui/list-table";
+import { cn } from "@/lib/utils";
 import { type StaffRole } from "@/lib/tasks";
 
 /** Filters sit inline and size to their content, unlike a form field. */
@@ -150,11 +151,11 @@ export default function CustomersClient({
           {/* A rule between rows, not a filled block behind each one: ten of
               them fit on a laptop screen without the page turning into stripes. */}
           {/* Owner 2 Nov — edge to edge, equal spacing, every column centred.
-              A grid, not table layout: each column takes its content's width
-              and the spare width is shared equally between all six, so the
-              gaps match and the row rule still runs unbroken. The roles keep
-              it a table for screen readers. Same grid as Members. */}
-          <table role="table" className="phone-list grid w-full min-w-[62rem] grid-cols-[repeat(6,auto)] text-xs">
+              A grid, not table layout, so the row rule still runs unbroken;
+              the roles keep it a table for screen readers. Fixed shares, as on
+              Members: a filter changes the rows, and auto columns moved with
+              them (owner, 29 Dec 2026). */}
+          <table role="table" className="phone-list grid w-full min-w-[62rem] grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_repeat(2,minmax(0,1fr))_minmax(0,1.4fr)_minmax(0,1fr)] text-xs">
             <thead role="rowgroup" className="contents text-[11px] uppercase tracking-wide text-muted-foreground">
               <tr role="row" className="contents">
                 <th role="columnheader" className={LIST_TH}>Customer ID</th>
@@ -185,13 +186,13 @@ export default function CustomersClient({
                       {row.customerId}
                     </button>
                   </td>
-                  <td role="cell" className={LIST_TD}>
+                  <td role="cell" className={cn(LIST_TD, "whitespace-normal")}>
                     <Link href={`/customers/${row.id}`} className="text-foreground hover:underline max-md:font-semibold">
                       {row.name}
                     </Link>
                   </td>
                   <td role="cell" className={`${LIST_TD} tabular-nums`}>{row.mobileMasked}</td>
-                  <td role="cell" className={`${LIST_TD} ${row.city === "—" ? "at-none" : "at-end"}`}>{row.city}</td>
+                  <td role="cell" className={cn(LIST_TD, "whitespace-normal", row.city === "—" ? "at-none" : "at-end")}>{row.city}</td>
                   {/* Owner 2 Nov — Plot No. · Type, the Project under it (its code first, 18 Nov). */}
                   <td role="cell" className={row.plotNumber ? LIST_TD : `${LIST_TD} at-none`}>
                     <span

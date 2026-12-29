@@ -261,7 +261,9 @@ export default function MembersClient({
         {/* Owner 2 Nov — edge to edge, equal spacing, every column centred:
             the same grid table as Customers (components/ui/list-table). */}
         <div className="overflow-x-auto">
-          <table role="table" className="phone-list grid w-full min-w-[62rem] grid-cols-[repeat(6,auto)] text-xs">
+          {/* Fixed shares, not auto: a filter changes the rows, and auto
+              columns moved with them (owner, 29 Dec 2026). */}
+          <table role="table" className="phone-list grid w-full min-w-[62rem] grid-cols-[repeat(2,minmax(0,1fr))_minmax(0,1.2fr)_repeat(3,minmax(0,1fr))] text-xs">
             <thead role="rowgroup" className="contents text-[11px] uppercase tracking-wide text-muted-foreground">
               <tr role="row" className="contents">
                 {/* One fact per column. Position and Member since moved into
@@ -305,7 +307,7 @@ export default function MembersClient({
                         {row.memberId}
                       </button>
                     </td>
-                    <td role="cell" className={td}>
+                    <td role="cell" className={cn(td, "whitespace-normal")}>
                       <Link href={`/members/${row.id}`} className="text-foreground hover:underline max-md:font-semibold">
                         {row.name}
                       </Link>
@@ -321,7 +323,7 @@ export default function MembersClient({
                     <td role="cell" className={td}>
                       {row.firmOrHandles.length === 0 && <span className="at-dash text-muted-foreground">—</span>}
                       {row.firmOrHandles.map(({ kind, text }) => (
-                        <span key={kind} title={`${kind}: ${text}`} className="flex max-w-[14rem] items-center gap-1">
+                        <span key={kind} title={`${kind}: ${text}`} className="flex max-w-full items-center gap-1">
                           {kind === "Instagram" && <Instagram aria-label="Instagram" className="h-3 w-3 shrink-0" />}
                           {kind === "Facebook" && <Facebook aria-label="Facebook" className="h-3 w-3 shrink-0" />}
                           <span className="truncate">{text}</span>
@@ -329,7 +331,7 @@ export default function MembersClient({
                       ))}
                     </td>
                     <td role="cell" className={cn(td, "tabular-nums")}>{row.mobile}</td>
-                    <td role="cell" className={cn(td, row.city === "—" ? "at-none" : "at-end")}>{row.city}</td>
+                    <td role="cell" className={cn(td, "whitespace-normal", row.city === "—" ? "at-none" : "at-end")}>{row.city}</td>
                     <td role="cell" className={cn(td, "at-end tabular-nums")} data-label="Total Deals">
                       {row.dealCount > 0 ? (
                         <span className="font-semibold text-foreground">{row.dealCount}</span>
