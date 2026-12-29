@@ -28,6 +28,7 @@ import { Card } from "@/components/ui/card";
 import { PersonDetailsEditor } from "@/components/person-details-editor";
 import { PersonLink } from "@/components/person-link";
 import { Row } from "@/components/fact-row";
+import { SocialLinks } from "@/components/social-links";
 import { Section, Stat } from "@/components/record-section";
 import { AccountNumber, IdentityValue } from "@/components/protected-identity";
 import { MergeButton } from "@/app/customers/[id]/merge-button";
@@ -237,6 +238,7 @@ export default async function MemberDetailPage({
 
   if (!member) notFound();
   const personId = member.personId;
+  const socials = { instagram: member.person.instagram, facebook: member.person.facebook, youtube: member.person.youtube };
 
   const [
     commissions,
@@ -921,12 +923,11 @@ export default async function MemberDetailPage({
                   firmName: member.person.firmName ?? "",
                   dealsIn: member.person.dealsIn,
                   experience: member.person.businessExperience,
+                  socials,
                 }}
                 person={{
                   fullName: member.person.fullName,
                   nickname: member.person.nickname ?? "",
-                  instagram: member.person.instagram ?? "",
-                  facebook: member.person.facebook ?? "",
                   // Whole only for MOBILE_FULL; otherwise blank, the mask as a hint.
                   ...(canViewField(actor.role, "MOBILE_FULL", actor.extraPermissions)
                     ? { mobile: member.person.primaryMobile, altMobile: member.person.altMobile ?? "" }
@@ -1015,8 +1016,7 @@ export default async function MemberDetailPage({
         <div className="grid gap-4 md:grid-cols-3">
           <Section fill title="Contact" icon={<UserCheck className="h-3.5 w-3.5" />}>
             <Row label="Nickname" value={member.person.nickname ?? "—"} />
-            <Row label="Instagram" value={member.person.instagram ?? "—"} />
-            <Row label="Facebook" value={member.person.facebook ?? "—"} />
+            <Row label="Social" value={Object.values(socials).some(Boolean) ? <SocialLinks socials={socials} /> : "—"} />
             <Row label="Mobile" value={contact(member.person.primaryMobile)} />
             {member.person.altMobile && (
               <Row label="Alternate Mobile" value={contact(member.person.altMobile)} />

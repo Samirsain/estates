@@ -6,7 +6,7 @@
 import React from "react";
 import { Input } from "@/components/ui/input";
 import { Field, inputClass } from "@/components/ui/modal";
-import { DEALS_IN, EXPERIENCE_BANDS, type MemberBusinessInput } from "@/lib/domain/member-business";
+import { DEALS_IN, EXPERIENCE_BANDS, SOCIALS, type MemberBusinessInput, type Socials } from "@/lib/domain/member-business";
 
 /** The raw values; the server cleans them with cleanMemberBusiness. */
 export function readMemberBusiness(f: FormData): MemberBusinessInput {
@@ -15,30 +15,24 @@ export function readMemberBusiness(f: FormData): MemberBusinessInput {
     dealsIn: f.getAll("dealsIn").map(String),
     experienceBand: String(f.get("experienceBand") ?? ""),
     experienceYears: String(f.get("experienceYears") ?? ""),
+    instagram: String(f.get("instagram") ?? ""),
+    facebook: String(f.get("facebook") ?? ""),
+    youtube: String(f.get("youtube") ?? ""),
   };
 }
 
-/** Nickname, Instagram, Facebook — one row of three (owner, 29 Dec 2026). */
-export function MemberSocialFields({
-  nickname = "",
-  instagram = "",
-  facebook = "",
-}: {
-  nickname?: string;
-  instagram?: string;
-  facebook?: string;
-}) {
+/** Nickname, Instagram, Facebook, YouTube — one row (owner, 29 Dec 2026). */
+export function MemberSocialFields({ nickname = "", socials }: { nickname?: string; socials?: Socials }) {
   return (
-    <div className="grid gap-3 sm:grid-cols-3">
+    <div className="grid gap-3 sm:grid-cols-4">
       <Field label="Nickname">
         <Input name="nickname" maxLength={100} placeholder="Optional" defaultValue={nickname} />
       </Field>
-      <Field label="Instagram">
-        <Input name="instagram" maxLength={200} placeholder="Optional" autoCapitalize="none" spellCheck={false} defaultValue={instagram} />
-      </Field>
-      <Field label="Facebook">
-        <Input name="facebook" maxLength={200} placeholder="Optional" autoCapitalize="none" spellCheck={false} defaultValue={facebook} />
-      </Field>
+      {SOCIALS.map((s) => (
+        <Field key={s.key} label={s.label}>
+          <Input name={s.key} inputMode="url" maxLength={300} placeholder="Profile link" autoCapitalize="none" spellCheck={false} defaultValue={socials?.[s.key] ?? ""} />
+        </Field>
+      ))}
     </div>
   );
 }

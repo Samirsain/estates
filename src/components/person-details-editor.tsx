@@ -19,6 +19,7 @@ import { enterBankDetailsAction } from "@/app/members/actions";
 import { RemarkSelect } from "@/components/ui/remark-select";
 import { useHashOpen } from "@/lib/hash-open";
 import { istDay } from "@/lib/tasks";
+import type { Socials } from "@/lib/domain/member-business";
 import { MemberBusinessFields, MemberSocialFields, readMemberBusiness } from "@/components/member-business-fields";
 
 export function PersonDetailsEditor({
@@ -52,8 +53,8 @@ export function PersonDetailsEditor({
   } | null;
   /** Bank entry is its own permission, and its own trip through Accounts. */
   canEnterBank?: boolean;
-  /** Member profile only: Firm Name, Deals In, Experience as on file. */
-  business?: { firmName: string; dealsIn: string[]; experience: string | null };
+  /** Member profile only: Firm Name, Deals In, Experience, socials as on file. */
+  business?: { firmName: string; dealsIn: string[]; experience: string | null; socials: Socials };
   /** While no Aadhaar is on file — it is written once. */
   askAadhaar?: boolean;
   /** While no PAN is on file — it is written once, like the Aadhaar. */
@@ -98,9 +99,7 @@ export function PersonDetailsEditor({
                 personId,
                 {
                   fullName: get("fullName"),
-                  ...(person.nickname === undefined
-                    ? {}
-                    : { nickname: get("nickname"), instagram: get("instagram"), facebook: get("facebook") }),
+                  ...(person.nickname === undefined ? {} : { nickname: get("nickname") }),
                   mobile: get("mobile"),
                   altMobile: get("altMobile"),
                   email: get("email"),
@@ -128,7 +127,7 @@ export function PersonDetailsEditor({
               <Input name="fullName" required defaultValue={person.fullName} className={caps} />
             </Field>
             {person.nickname !== undefined && (
-              <MemberSocialFields nickname={person.nickname} instagram={person.instagram} facebook={person.facebook} />
+              <MemberSocialFields nickname={person.nickname} socials={business?.socials} />
             )}
 
             <div className="grid gap-3 sm:grid-cols-2">

@@ -14,6 +14,7 @@ const FIELD_LABEL: Record<string, string> = {
   nickname: "Nickname",
   instagram: "Instagram",
   facebook: "Facebook",
+  youtube: "YouTube",
   primaryMobile: "Mobile",
   altMobile: "Alternate Mobile",
   email: "Email",

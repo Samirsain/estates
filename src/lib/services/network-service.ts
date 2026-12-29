@@ -29,6 +29,7 @@ export type NewMemberPerson = {
   nickname: string | null;
   instagram: string | null;
   facebook: string | null;
+  youtube: string | null;
   mobile: string;
   city: string;
   email: string | null;
@@ -59,6 +60,7 @@ async function addMemberPerson(tx: Tx, input: NewMemberPerson) {
     differs(found.nickname, input.nickname) && "Nickname",
     differs(found.instagram, input.instagram) && "Instagram",
     differs(found.facebook, input.facebook) && "Facebook",
+    differs(found.youtube, input.youtube) && "YouTube",
     differs(found.email, input.email) && "Email",
     differs(found.altMobile, altMobile) && "Alternate Mobile",
     differs(found.addressLine, input.addressLine) && "Address",
@@ -93,6 +95,7 @@ async function addMemberPerson(tx: Tx, input: NewMemberPerson) {
       nickname: found.nickname ?? input.nickname,
       instagram: found.instagram ?? input.instagram,
       facebook: found.facebook ?? input.facebook,
+      youtube: found.youtube ?? input.youtube,
       city: found.city ?? input.city,
       email: found.email ?? input.email,
       altMobile: found.altMobile ?? altMobile,

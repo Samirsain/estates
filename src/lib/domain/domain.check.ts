@@ -175,7 +175,7 @@ import { primaryRoadSide, sketchEdges } from "./plot-sketch.ts";
 import { allocate, CREDIT_REASON, creditStatus, validateTripSettings, type AllocatableCredit } from "./trip.ts";
 import { MAX_TOKENS, allocate as allocateTokens, tokenFigures, validateBusinessDay, validateTokenQuantity } from "./tokens.ts";
 import { createsInviteCycle } from "./network.ts";
-import { cleanDealsIn, cleanExperience, dealsInLabel, experienceLabel, firmOrHandles } from "./member-business.ts";
+import { cleanDealsIn, cleanExperience, dealsInLabel, cleanMemberBusiness, experienceLabel, socialUrl } from "./member-business.ts";
 
 /** Reads the reason off a failed Check so the assertions stay one-liners. */
 const asReason = (check: Check) => (check.ok ? "" : check.reason);
@@ -3130,14 +3130,18 @@ assert.equal(experienceLabel("10+"), "Above 10 years");
 assert.equal(experienceLabel("1"), "1 year");
 assert.equal(experienceLabel("12"), "12 years");
 assert.equal(experienceLabel(null), "");
+assert.equal(socialUrl("instagram", " @ram.realty "), "https://www.instagram.com/ram.realty");
+assert.equal(socialUrl("youtube", "ramrealty"), "https://www.youtube.com/@ramrealty");
+assert.equal(socialUrl("facebook", "m.facebook.com/profile.php?id=12"), "https://m.facebook.com/profile.php?id=12");
+assert.equal(socialUrl("youtube", "http://youtu.be/abc"), "https://youtu.be/abc");
+for (const bad of ["https://facebook.com/ram", "https://evilinstagram.com/ram", "https://instagram.com@evil.com/ram", "javascript:alert(1)", "https://instagram.com/", "Ram Realty"]) {
+  assert.equal(socialUrl("instagram", bad), null, `${bad} is not an Instagram profile`);
+}
 {
-  const cell = (firmName: string | null, instagram: string | null, facebook: string | null) =>
-    firmOrHandles({ firmName, instagram, facebook }).map((l) => l.text).join(" / ");
-  assert.equal(cell("FIRM", "@insta", "fb"), "@insta / fb"); // both handles: no firm name
-  assert.equal(cell("FIRM", "@insta", null), "FIRM / @insta");
-  assert.equal(cell("FIRM", null, "fb"), "FIRM / fb");
-  assert.equal(cell("FIRM", null, null), "FIRM");
-  assert.equal(cell(null, null, null), "");
+  const form = { firmName: " ram ", dealsIn: [], experienceBand: "", experienceYears: "", instagram: "@ram", facebook: " ", youtube: "" };
+  const { firmName, instagram, facebook, youtube } = cleanMemberBusiness(form);
+  assert.deepEqual([firmName, instagram, facebook, youtube], ["RAM", "https://www.instagram.com/ram", null, null]);
+  assert.throws(() => cleanMemberBusiness({ ...form, facebook: "https://youtube.com/@ram" }), /Paste the Facebook profile link/);
 }
 
 /* ---------------------------------------------- full audit, 7 Nov 2026 */

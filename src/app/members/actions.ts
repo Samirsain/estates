@@ -41,10 +41,8 @@ function refresh() {
 export async function createAndActivateMemberAction(
   input: {
     fullName: string;
-    /** Optional, as are the next two. */
+    /** Optional. */
     nickname: string;
-    instagram: string;
-    facebook: string;
     mobile: string;
     city: string;
     email: string;
@@ -94,8 +92,6 @@ export async function createAndActivateMemberAction(
       newPerson: {
         fullName,
         nickname: input.nickname.trim() || null,
-        instagram: input.instagram.trim() || null,
-        facebook: input.facebook.trim() || null,
         mobile: primaryMobile,
         city,
         email: input.email.trim() || null,

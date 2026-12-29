@@ -6,7 +6,6 @@ import { can } from "@/lib/security/permissions";
 import { maskAadhaar, maskMobile, maskPan } from "@/lib/security/identity";
 import { canViewField } from "@/lib/security/permissions";
 import { experienceSince } from "@/lib/domain/commission";
-import { firmOrHandles } from "@/lib/domain/member-business";
 import MembersClient, { type MemberRowView } from "./members-client";
 
 export const dynamic = "force-dynamic";
@@ -58,7 +57,8 @@ export default async function MembersPage() {
     activationDate: m.activationDate?.toISOString() ?? null,
     // Derived on every read, never stored — see experienceSince.
     experience: experienceSince(m.activationDate)?.label ?? null,
-    firmOrHandles: firmOrHandles(m.person),
+    firmName: m.person.firmName,
+    socials: { instagram: m.person.instagram, facebook: m.person.facebook, youtube: m.person.youtube },
     reraStatus: m.reraStatus,
     reraNumber: m.reraNumber,
     reraExpiryDate: m.reraExpiryDate?.toISOString() ?? null,

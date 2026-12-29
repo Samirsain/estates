@@ -1,4 +1,4 @@
-// A Member's own business — Firm Name, Deals In, Experience. All optional,
+// A Member's own business — Firm Name, Deals In, Experience, social profiles. All optional,
 // entered on Add Member and changed later through Edit details.
 
 export const DEALS_IN = [
@@ -38,11 +38,20 @@ export type MemberBusinessInput = {
   dealsIn: string[];
   experienceBand: string;
   experienceYears: string;
-};
+} & Record<keyof Socials, string>;
 
-/** The Person columns these fields write. */
+/** The Person columns these fields write. Throws on a social that is not a link or handle. */
 export function cleanMemberBusiness(i: MemberBusinessInput) {
+  const social = (key: keyof Socials) => {
+    if (!i[key].trim()) return null;
+    const url = socialUrl(key, i[key]);
+    if (!url) throw new Error(`Paste the ${SOCIALS.find((s) => s.key === key)!.label} profile link, or leave it blank.`);
+    return url;
+  };
   return {
+    instagram: social("instagram"),
+    facebook: social("facebook"),
+    youtube: social("youtube"),
     // Member details are kept in capitals (owner, 17 Nov 2026).
     firmName: i.firmName.trim().toUpperCase() || null,
     dealsIn: cleanDealsIn(i.dealsIn),
@@ -50,18 +59,30 @@ export function cleanMemberBusiness(i: MemberBusinessInput) {
   };
 }
 
+/** A Member's social profiles, in the order they are shown (owner, 29 Dec 2026). */
+export const SOCIALS = [
+  { key: "instagram", label: "Instagram", page: "https://www.instagram.com/", hosts: ["instagram.com"] },
+  { key: "facebook", label: "Facebook", page: "https://www.facebook.com/", hosts: ["facebook.com", "fb.com", "fb.me"] },
+  { key: "youtube", label: "YouTube", page: "https://www.youtube.com/@", hosts: ["youtube.com", "youtu.be"] },
+] as const;
+
+export type Socials = Record<(typeof SOCIALS)[number]["key"], string | null>;
+
 /**
- * The Members list's "Firm / Social" cell, top line first (owner,
- * 29 Dec 2026): both handles leave the firm name out; otherwise the firm name
- * and whichever handle there is.
+ * The page a typed link or @handle opens, or null when it is neither. Only the
+ * site's own address passes, so what is on file can never send staff elsewhere.
  */
-export function firmOrHandles(p: { firmName: string | null; instagram: string | null; facebook: string | null }) {
-  const lines = [
-    { kind: "Firm", text: p.instagram && p.facebook ? null : p.firmName },
-    { kind: "Instagram", text: p.instagram },
-    { kind: "Facebook", text: p.facebook },
-  ] as const;
-  return lines.flatMap(({ kind, text }) => (text ? [{ kind, text }] : []));
+export function socialUrl(key: keyof Socials, typed: string): string | null {
+  const { page, hosts } = SOCIALS.find((s) => s.key === key)!;
+  const text = typed.trim();
+  if (/^@?[\p{L}\p{M}\p{N}_.-]+$/u.test(text)) return page + encodeURIComponent(text.replace("@", ""));
+  try {
+    const url = new URL(`https://${text.replace(/^https?:\/\//i, "")}`);
+    const ours = hosts.some((h) => url.hostname === h || url.hostname.endsWith(`.${h}`));
+    return ours && url.pathname.length > 1 ? url.href : null;
+  } catch {
+    return null;
+  }
 }
 
 export function dealsInLabel(values: string[]): string {
