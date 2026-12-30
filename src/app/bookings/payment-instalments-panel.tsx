@@ -28,7 +28,7 @@ export function PaymentProgress({ units }: { units: bigint }) {
   // Width only; the exact figures are printed above it.
   const width = Number((units * 10000n) / TOTAL_UNITS) / 100;
   return (
-    <div className="h-2.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={width} aria-label="Paid so far">
+    <div className="h-2 overflow-hidden rounded-full bg-border" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={width} aria-label="Paid so far">
       <div className="h-full rounded-full bg-emerald-500" style={{ width: `${width}%` }} />
     </div>
   );
@@ -54,12 +54,12 @@ export function PaymentInstalmentsPanel({
     <Section title="Payment & Instalments" icon={<Wallet className="h-3.5 w-3.5" />}>
       <div className="space-y-4">
         <div>
-          <div className="mb-1 flex items-baseline justify-between text-xs tabular-nums">
+          <div className="mb-1.5 flex items-baseline justify-between text-xs tabular-nums">
             <span>
-              Paid <strong className="text-emerald-700">{paidPct(summary.received)}</strong>
+              Paid <strong className="ml-1 text-2xl font-semibold leading-none text-emerald-700">{paidPct(summary.received)}</strong>
             </span>
-            <span className="text-muted-foreground">
-              Balance <strong className="text-foreground">{duePct(summary.outstanding)}</strong>
+            <span>
+              Balance <strong className="ml-1 text-base font-semibold leading-none">{duePct(summary.outstanding)}</strong>
             </span>
           </div>
           <PaymentProgress units={summary.received} />
@@ -72,7 +72,7 @@ export function PaymentInstalmentsPanel({
           </p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="phone-list w-full text-xs">
+            <table className="phone-list w-full text-sm">
               <thead className="border-b border-border/60">
                 <tr>
                   <th className={TH}>Instalment</th>
@@ -89,13 +89,13 @@ export function PaymentInstalmentsPanel({
                   const last = receivedOn.get(r.seq);
                   return (
                     <tr key={r.seq}>
-                      <td className={TD} data-label="Instalment">{r.seq}</td>
+                      <td className={`${TD} font-semibold`} data-label="Instalment">{r.seq}</td>
                       <td className={TD} data-label="Due date">{day(r.dueDay)}</td>
                       <td className={`${TD} at-end`} data-label="Due amount">{paidPct(r.target)}</td>
                       <td className={TD} data-label="Paid">{paidPct(r.received)}</td>
                       {/* The day the last payment reached this instalment. */}
                       <td className={`${TD} ${last ? "at-end" : "at-none"}`} data-label="Date">{last ? formatIst(last) : "—"}</td>
-                      <td className={TD} data-label="Balance">{duePct(r.pending)}</td>
+                      <td className={`${TD} ${r.pending > 0n ? "font-semibold" : ""}`} data-label="Balance">{duePct(r.pending)}</td>
                       {/* Owner, 2 Dec 2026: one word — Paid, or Pending (Late once its due date has passed). */}
                       <td className={`${TD} at-end at-top`}>
                         {r.payment === "COMPLETE" ? (

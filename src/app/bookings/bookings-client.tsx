@@ -17,6 +17,7 @@ import {
   Percent,
   Plus,
   Receipt,
+  Search,
   Users,
   Wallet,
   X,
@@ -168,6 +169,9 @@ export type BookableView = {
   holdParties: PartyInput[];
 };
 
+/** Text, date and remark fields at the selects' size (inputClass), so a dialog has one field height. */
+const FIELD = "h-9 text-xs max-md:h-10";
+
 /** Filters sit inline and size to their content, unlike a form field. */
 const filterClass =
   "h-9 w-auto rounded-lg border border-input bg-card px-3 text-sm max-md:h-10 max-md:min-w-0 max-md:flex-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
@@ -213,6 +217,10 @@ const rowButton = "h-7 px-2 text-[11px] max-md:h-9 max-md:px-3 max-md:text-xs";
 /** Every column centred under its heading, as on the Customer and Member pages. */
 const CTH = "px-2 pb-2 text-center text-[11px] font-medium uppercase tracking-wide text-muted-foreground";
 const CTD = "px-2 py-2.5 text-center align-middle";
+
+/** One line of a detail card: a quiet label, and the answer carrying the weight. */
+const FACT = "flex items-baseline justify-between gap-3";
+const FACT_VALUE = "shrink-0 text-sm font-semibold tabular-nums";
 
 /** "Show N more" only when there are more; a short list is just the list. */
 function MaybeMore({ count, children }: { count: number; children: React.ReactNode }) {
@@ -769,7 +777,7 @@ export default function BookingsClient({
               </div>
 
               {/* No "Received" here (owner, 2 Dec 2026): Payment & Instalments below shows it with its bar. */}
-              <dl className="flex flex-wrap gap-x-10 gap-y-3">
+              <dl className="flex flex-wrap gap-x-10 gap-y-3 md:border-l md:border-border md:pl-6">
                 <Stat
                   label="Sold By"
                   value={
@@ -788,7 +796,8 @@ export default function BookingsClient({
                       "3% Club"
                     )
                   }
-                  hint={SOLD_BY_LABEL[focusRow.soldByType] ?? focusRow.soldByType}
+                  // The 3% Club is its own kind of seller: naming it twice says nothing.
+                  hint={focusRow.soldByPersonId ? (SOLD_BY_LABEL[focusRow.soldByType] ?? focusRow.soldByType) : undefined}
                 />
               </dl>
             </div>
@@ -840,12 +849,17 @@ export default function BookingsClient({
               </option>
             ))}
           </select>
-          <Input
-            className="h-9 w-96 max-md:h-10 max-md:w-full"
-            placeholder="Search Booking Number, Request ID, Plot or Customer"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
+          {/* Takes what the filters leave, so the row ends where the table does. */}
+          <div className="relative min-w-64 flex-1 max-md:basis-full">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2" />
+            <Input
+              className="h-9 pl-9 max-md:h-10"
+              aria-label="Search Bookings"
+              placeholder="Search Booking Number, Request ID, Plot or Customer"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
         </div>
 
         {noticeCard}
@@ -862,24 +876,24 @@ export default function BookingsClient({
           </Card>
         ) : (
         <div className="overflow-x-auto">
-          <table className="phone-list w-full min-w-[64rem] border-collapse text-sm">
+          <table className="phone-list w-full border-collapse text-sm lg:min-w-[56rem]">
             <thead className="border-b border-border text-left text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-              <tr>
-                <th className="px-3 py-1">Booking ID</th>
-                <th className="px-3 py-1">Plot · Type / Project</th>
-                <th className="px-3 py-1 text-center">Size (W × L)</th>
-                <th className="px-3 py-1">Customer</th>
-                <th className="px-3 py-1">Sold By</th>
-                <th className="px-3 py-1 text-center">Status</th>
-                <th className="px-3 py-1 text-center">Payment</th>
-                <th className="px-3 py-1 text-center">Action</th>
+              <tr className="[&>th]:whitespace-nowrap [&>th]:px-2 [&>th]:py-2 lg:[&>th]:px-3">
+                <th>Booking ID</th>
+                <th>Plot · Type / Project</th>
+                <th className="text-center md:max-lg:hidden">Size (W × L)</th>
+                <th>Customer</th>
+                <th>Sold By</th>
+                <th className="text-center">Status</th>
+                <th className="text-center">Payment</th>
+                <th className="text-center">Action</th>
               </tr>
             </thead>
             <tbody>
               {visible.map((row) => (
                 <tr
                   key={row.id}
-                  className="h-14 border-b border-border/60 align-middle transition-colors hover:bg-secondary/50 [&>td]:px-3 [&>td]:py-2"
+                  className="h-14 border-b border-border/60 align-middle transition-colors hover:bg-secondary/50 [&>td]:px-2 [&>td]:py-2 lg:[&>td]:px-3"
                 >
                   {/* A Request not yet booked has no Booking Number; its Request number stands in. */}
                   <td className="whitespace-nowrap">
@@ -898,14 +912,18 @@ export default function BookingsClient({
                         {humanise(row.plotType)}
                       </span>
                     </span>
-                    <span className="block text-[11px] font-medium text-foreground">
+                    {/* On a tablet the Size column is folded in here, so Status and Payment stay on screen. */}
+                    <span className="hidden text-xs tabular-nums md:max-lg:block">
+                      {formatPlotSize(row.plotWidthFt, row.plotLengthFt) ?? `${formatQuantity(row.plotAreaSqFt)} sq ft`}
+                    </span>
+                    <span className="block text-xs">
                       {row.projectCode} · {row.project}
                     </span>
                   </td>
                   {/* An irregular Plot has no width and length to print, only
                       the area somebody measured — so it prints that instead of
                       an empty cell. */}
-                  <td className="at-end whitespace-nowrap text-center tabular-nums">
+                  <td className="at-end whitespace-nowrap text-center tabular-nums md:max-lg:hidden">
                     {/* Same three columns as the Plot Inventory list: a side
                         with inches is wider than one without, so the cross is
                         pinned to the middle rather than left to wander down
@@ -935,7 +953,7 @@ export default function BookingsClient({
                       <Badge variant="warning">Customer Pending</Badge>
                     )}
                     {row.primaryCustomerId && (
-                      <span className="block text-[11px] text-muted-foreground">
+                      <span className="block text-xs">
                         {row.primaryCustomer}
                       </span>
                     )}
@@ -956,7 +974,7 @@ export default function BookingsClient({
                       (SOLD_BY_LABEL[row.soldByType] ?? row.soldByType)
                     )}
                     {row.soldByName && (
-                      <span className="block text-[11px] text-muted-foreground">
+                      <span className="block text-xs">
                         {row.soldByName}
                       </span>
                     )}
@@ -971,7 +989,13 @@ export default function BookingsClient({
                       </span>
                     )}
                   </td>
-                  <td className="at-end text-center tabular-nums" data-label="Payment">{row.paymentShown.paid}</td>
+                  {/* The figure, and how far that is: a column of bars is read without reading. */}
+                  <td className="at-end text-center tabular-nums" data-label="Payment">
+                    <span className="font-semibold">{row.paymentShown.paid}</span>
+                    <span aria-hidden className="mx-auto mt-1 flex h-1 w-14 overflow-hidden rounded-full bg-border max-md:hidden">
+                      <span className="rounded-full bg-emerald-500" style={{ width: `${Number(row.paymentReceivedPercent)}%` }} />
+                    </span>
+                  </td>
                   <td className="at-end text-center">
                     {row.status === "PAYMENT_COMPLETED" &&
                       permissions.recordFinalBuyers &&
@@ -980,7 +1004,7 @@ export default function BookingsClient({
                         <CheckCircle2 className="mr-1 h-3 w-3" /> Delivered
                       </Button>
                     ) : (
-                      <span className="at-dash text-muted-foreground">—</span>
+                      <span className="at-dash text-[hsl(var(--placeholder))]">—</span>
                     )}
                   </td>
                 </tr>
@@ -1101,7 +1125,7 @@ export default function BookingsClient({
             </select>
           </Field>
           <Field label="Remark — compulsory for Other">
-            <RemarkSelect presets="cancelBooking" name="remark" required={cancelReason === "Other"} />
+            <RemarkSelect className={FIELD} presets="cancelBooking" name="remark" required={cancelReason === "Other"} />
           </Field>
         </ActionDialog>
       )}
@@ -1152,10 +1176,11 @@ export default function BookingsClient({
           })()}
           <Field label="Corrected percentage (%)">
             {/* Keyed on the payment, so picking another one refills its percentage. */}
-            <Input key={dialog.entryId} name="percent" type="number" step="0.00000001" min="0.00000001" max="100" defaultValue={dialog.percent} required />
+            <Input className={FIELD} key={dialog.entryId} name="percent" type="number" step="0.00000001" min="0.00000001" max="100" defaultValue={dialog.percent} required />
           </Field>
           <Field label="Payment Date">
             <Input
+              className={FIELD}
               key={`paid-${dialog.entryId}`}
               name="paidOn"
               type="date"
@@ -1167,10 +1192,10 @@ export default function BookingsClient({
             />
           </Field>
           <Field label="Replacement Payment Reference No.">
-            <Input name="reference" required />
+            <Input className={FIELD} name="reference" required />
           </Field>
           <Field label="Correction reason — compulsory">
-            <RemarkSelect presets="correctPayment" name="reason" required />
+            <RemarkSelect className={FIELD} presets="correctPayment" name="reason" required />
           </Field>
         </ActionDialog>
       )}
@@ -1200,7 +1225,7 @@ export default function BookingsClient({
           }
         >
           <Field label="Remark — compulsory">
-            <RemarkSelect presets="decideSchedule" name="note" required kind={dialog.approve ? "Approved" : "Rejected"} />
+            <RemarkSelect className={FIELD} presets="decideSchedule" name="note" required kind={dialog.approve ? "Approved" : "Rejected"} />
           </Field>
         </ActionDialog>
       )}
@@ -1255,7 +1280,7 @@ export default function BookingsClient({
             />
           </Field>
           <Field label="Reason — compulsory">
-            <RemarkSelect presets="changePrimary" name="reason" required />
+            <RemarkSelect className={FIELD} presets="changePrimary" name="reason" required />
           </Field>
         </ActionDialog>
       )}
@@ -1298,7 +1323,7 @@ export default function BookingsClient({
           }
         >
           <Field label="Remark — compulsory">
-            <RemarkSelect presets="decideSoldBy" name="note" required kind={dialog.approve ? "Approved" : "Rejected"} />
+            <RemarkSelect className={FIELD} presets="decideSoldBy" name="note" required kind={dialog.approve ? "Approved" : "Rejected"} />
           </Field>
         </ActionDialog>
       )}
@@ -1320,7 +1345,7 @@ export default function BookingsClient({
         >
           <p className="rounded-lg border border-border/60 bg-muted/40 px-3 py-2 text-xs">{dialog.label}</p>
           <Field label={dialog.approve ? "Remark (optional)" : "Reason — compulsory"}>
-            <Input name="note" required={!dialog.approve} />
+            <Input className={FIELD} name="note" required={!dialog.approve} />
           </Field>
         </ActionDialog>
       )}
@@ -1352,13 +1377,13 @@ export default function BookingsClient({
           }
         >
           <Field label="Paid Date">
-            <Input name="paidOn" type="date" defaultValue={istDay(new Date())} max={istDay(new Date())} required />
+            <Input className={FIELD} name="paidOn" type="date" defaultValue={istDay(new Date())} max={istDay(new Date())} required />
           </Field>
           <Field label="Payment Reference No.">
-            <Input name="reference" required />
+            <Input className={FIELD} name="reference" required />
           </Field>
           <Field label={dialog.early ? "Remarks — compulsory" : "Remarks"}>
-            <RemarkSelect presets="commissionPaid" name="remarks" required={dialog.early} />
+            <RemarkSelect className={FIELD} presets="commissionPaid" name="remarks" required={dialog.early} />
           </Field>
         </ActionDialog>
       )}
@@ -1380,7 +1405,7 @@ export default function BookingsClient({
           }
         >
           <Field label="Approval note — compulsory">
-            <RemarkSelect presets="approvePaidEarly" name="note" required />
+            <RemarkSelect className={FIELD} presets="approvePaidEarly" name="note" required />
           </Field>
         </ActionDialog>
       )}
@@ -1397,7 +1422,7 @@ export default function BookingsClient({
           }
         >
           <Field label="Note — compulsory">
-            <RemarkSelect presets="payBeforeRecovery" name="note" required />
+            <RemarkSelect className={FIELD} presets="payBeforeRecovery" name="note" required />
           </Field>
         </ActionDialog>
       )}
@@ -1424,13 +1449,13 @@ export default function BookingsClient({
           }
         >
           <Field label="Notice date">
-            <Input name="noticeOn" type="date" defaultValue={istDay(new Date())} max={istDay(new Date())} required />
+            <Input className={FIELD} name="noticeOn" type="date" defaultValue={istDay(new Date())} max={istDay(new Date())} required />
           </Field>
           <Field label="Accounts Recovery Reference">
-            <Input name="reference" required />
+            <Input className={FIELD} name="reference" required />
           </Field>
           <Field label="Reason — compulsory">
-            <RemarkSelect presets="openRecovery" name="reason" required />
+            <RemarkSelect className={FIELD} presets="openRecovery" name="reason" required />
           </Field>
         </ActionDialog>
       )}
@@ -1447,7 +1472,7 @@ export default function BookingsClient({
           }
         >
           <Field label="Reason — compulsory">
-            <RemarkSelect presets="closeAdjustment" name="reason" required />
+            <RemarkSelect className={FIELD} presets="closeAdjustment" name="reason" required />
           </Field>
         </ActionDialog>
       )}
@@ -1464,7 +1489,7 @@ export default function BookingsClient({
           }
         >
           <Field label="Note — compulsory">
-            <RemarkSelect presets="recoveryRepaid" name="note" required />
+            <RemarkSelect className={FIELD} presets="recoveryRepaid" name="note" required />
           </Field>
         </ActionDialog>
       )}
@@ -1493,13 +1518,13 @@ export default function BookingsClient({
           }
         >
           <Field label="Set-off date">
-            <Input name="setOffOn" type="date" defaultValue={istDay(new Date())} max={istDay(new Date())} required />
+            <Input className={FIELD} name="setOffOn" type="date" defaultValue={istDay(new Date())} max={istDay(new Date())} required />
           </Field>
           <Field label="Set-off reference">
-            <Input name="reference" required />
+            <Input className={FIELD} name="reference" required />
           </Field>
           <Field label="Note — compulsory">
-            <RemarkSelect presets="recoverySetOff" name="note" required />
+            <RemarkSelect className={FIELD} presets="recoverySetOff" name="note" required />
           </Field>
           <label className="flex items-center gap-2 text-xs">
             <input type="checkbox" name="clears" defaultChecked />
@@ -1524,7 +1549,7 @@ export default function BookingsClient({
           }
         >
           <Field label="Reason — compulsory">
-            <RemarkSelect presets="requestPaidEarly" name="reason" required />
+            <RemarkSelect className={FIELD} presets="requestPaidEarly" name="reason" required />
           </Field>
         </ActionDialog>
       )}
@@ -1543,7 +1568,7 @@ export default function BookingsClient({
           }
         >
           <Field label="Note — compulsory">
-            <RemarkSelect presets="rejectPaidEarly" name="note" required />
+            <RemarkSelect className={FIELD} presets="rejectPaidEarly" name="note" required />
           </Field>
         </ActionDialog>
       )}
@@ -1562,7 +1587,7 @@ export default function BookingsClient({
           }
         >
           <Field label="Remark — compulsory">
-            <RemarkSelect presets="decidePrimary" name="note" required kind={dialog.approve ? "Approved" : "Rejected"} />
+            <RemarkSelect className={FIELD} presets="decidePrimary" name="note" required kind={dialog.approve ? "Approved" : "Rejected"} />
           </Field>
         </ActionDialog>
       )}
@@ -1657,7 +1682,7 @@ export default function BookingsClient({
           }
         >
           <Field label="Compulsory reason">
-            <RemarkSelect presets="reopenDelivered" name="reason" required />
+            <RemarkSelect className={FIELD} presets="reopenDelivered" name="reason" required />
           </Field>
         </ActionDialog>
       )}
@@ -1683,7 +1708,11 @@ function BookingDetailPanel({
 }) {
   if (!detail || detail.id !== row.id) {
     return (
-      <p className="py-6 text-xs text-muted-foreground">Loading Booking details…</p>
+      // The first cards' own space, so the page does not jump when they arrive.
+      <div className="space-y-4">
+        <Card className="flex h-36 items-center justify-center text-xs">Loading Booking details…</Card>
+        <Card className="h-64" />
+      </div>
     );
   }
 
@@ -1712,17 +1741,20 @@ function BookingDetailPanel({
 
   /** A decision waiting on this Booking, with its Approve and Reject. */
   const waiting = (title: string, lines: React.ReactNode, canDecide: boolean, decide: (approve: boolean) => Dialog, allowApprove = true) => (
-    <div className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-3 text-xs text-amber-800">
-      <p className="font-semibold">{title}</p>
-      {lines && <div className="mt-1">{lines}</div>}
+    // What is waiting on the left, its two answers on the right; stacked on a phone.
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/5 p-3 text-xs text-amber-800 md:px-4">
+      <div className="min-w-0 flex-1 basis-64">
+        <p className="text-sm font-semibold">{title}</p>
+        {lines && <div className="mt-0.5">{lines}</div>}
+      </div>
       {canDecide && (
-        <div className="mt-2 flex gap-2">
-          {allowApprove && <Button size="sm" onClick={() => onAction(decide(true))}>
-            Approve
-          </Button>}
+        <div className="flex gap-2">
           <Button size="sm" variant="outline" onClick={() => onAction(decide(false))}>
             Reject
           </Button>
+          {allowApprove && <Button size="sm" onClick={() => onAction(decide(true))}>
+            Approve
+          </Button>}
         </div>
       )}
     </div>
@@ -1815,12 +1847,12 @@ function BookingDetailPanel({
               <span className="mt-1.5 block">Add Customer, above, puts the buyer on this same Booking.</span>
             </p>
           )}
-          <ul className="space-y-1.5 text-xs">
+          <ul className="space-y-2">
             {currentParties.map((p) => (
-              <li key={`${p.personId}-${p.effectiveFrom}`} className="flex justify-between gap-3">
-                <span>
+              <li key={`${p.personId}-${p.effectiveFrom}`} className={FACT}>
+                <span className="min-w-0 text-sm font-semibold">
                   <PersonLink personId={p.personId} name={p.name} />
-                  <span className="block text-[11px] text-muted-foreground">
+                  <span className="block text-[11px] font-normal text-muted-foreground">
                     {/* One buyer is the Customer. "Primary" only says something
                         when there is a second one to be primary over. */}
                     {currentParties.length === 1
@@ -1830,7 +1862,7 @@ function BookingDetailPanel({
                         : "Additional Customer"}
                   </span>
                 </span>
-                <span className="tabular-nums">{p.sharePercent ? `${Number(p.sharePercent)}%` : "100%"}</span>
+                <span className={FACT_VALUE}>{p.sharePercent ? `${Number(p.sharePercent)}%` : "100%"}</span>
               </li>
             ))}
           </ul>
@@ -1854,14 +1886,14 @@ function BookingDetailPanel({
               {detail.plc.components.length === 0 ? (
                 <p className="text-muted-foreground">No location charge on this Plot.</p>
               ) : (
-                <ul className="space-y-1">
+                <ul className="space-y-1.5">
                   {detail.plc.components.map((c) => (
-                    <li key={c.category} className="flex justify-between gap-3">
+                    <li key={c.category} className={FACT}>
                       <span>
                         {c.label}
                         <span className="block text-[11px] text-muted-foreground">{c.evidence}</span>
                       </span>
-                      <span className="tabular-nums">{Number(c.percent).toFixed(2)}%</span>
+                      <span className={FACT_VALUE}>{Number(c.percent).toFixed(2)}%</span>
                     </li>
                   ))}
                 </ul>
@@ -1879,7 +1911,7 @@ function BookingDetailPanel({
                         {formatIst(h.frozenAt)}
                         {h.correctionReason ? ` — ${h.correctionReason}` : " — original freeze"}
                       </span>
-                      <span className="tabular-nums">
+                      <span className="shrink-0 tabular-nums">
                         {Number(h.totalPercent).toFixed(2)}%{h.isCurrent ? "" : " (superseded)"}
                       </span>
                     </li>
@@ -1895,22 +1927,22 @@ function BookingDetailPanel({
         <Section title="Commission and Rewards" icon={<Layers className="h-3.5 w-3.5" />} fill>
           {row.commissionTerms ? (
             <ul className="space-y-1.5 text-xs">
-              <li className="flex justify-between gap-3">
+              <li className={FACT}>
                 <span className="text-muted-foreground">Commission</span>
-                <span className="tabular-nums">
+                <span className={FACT_VALUE}>
                   {termRate(row.commissionTerms.direct)}
                 </span>
               </li>
-              <li className="flex justify-between gap-3">
+              <li className={FACT}>
                 <span className="text-muted-foreground">Loyalty Points</span>
-                <span className="tabular-nums">
+                <span className={FACT_VALUE}>
                   {termRate(row.commissionTerms.loyalty)}
                 </span>
               </li>
               {row.royaltyTokens !== null && (
-                <li className="flex justify-between gap-3">
+                <li className={FACT}>
                   <span className="text-muted-foreground">Royalty</span>
-                  <span className="tabular-nums">{row.royaltyTokens} points</span>
+                  <span className={FACT_VALUE}>{row.royaltyTokens} points</span>
                 </li>
               )}
             </ul>
@@ -1941,7 +1973,7 @@ function BookingDetailPanel({
             <div className="overflow-x-auto">
               {/* Owner 3 Nov — the due date with its percentage under it, then
                   Received; no Remaining or Status column. */}
-              <table className="w-full text-xs">
+              <table className="w-full text-sm">
                 <thead className="border-b border-border/60">
                   <tr>
                     <th className={CTH}>#</th>
@@ -1982,7 +2014,7 @@ function BookingDetailPanel({
             // entries sit last, behind Show more.
             <MaybeMore count={supersededEntries.length}>
               <div className="overflow-x-auto">
-                <table className="w-full text-xs">
+                <table className="w-full text-sm">
                   <thead className="border-b border-border/60">
                     <tr>
                       <th className={CTH}>Sr No</th>
@@ -2043,7 +2075,7 @@ function BookingDetailPanel({
         ) : (
           <MaybeMore count={supersededCommissions}>
             <div className="overflow-x-auto">
-              <table className="phone-list w-full min-w-[36rem] text-xs">
+              <table className="phone-list w-full min-w-[36rem] text-sm">
                 <thead className="border-b border-border/60">
                   <tr>
                     {/* Owner, 2 Dec 2026: Type · Beneficiary · Eligibility · Status · Date. Sale commission is
@@ -2059,7 +2091,7 @@ function BookingDetailPanel({
                   {commissions.map((c) => (
                     <tr
                       key={c.id}
-                      className={`border-b border-border/40 align-middle leading-tight last:border-0 [&>td]:px-2 [&>td]:py-2 [&>td]:text-center ${
+                      className={`border-b border-border/40 align-middle leading-tight last:border-0 [&>td]:px-2 [&>td]:py-2.5 [&>td]:text-center [&>td>button]:mx-0.5 [&>td>button]:mt-1.5 ${
                         c.isCurrent ? "" : "hidden text-muted-foreground group-data-[open]/more:table-row"
                       }`}
                     >
@@ -2160,7 +2192,7 @@ function BookingDetailPanel({
                         {/* CP §54, §64 — Accounts answers an adjustment, clears
                             or sets off a Recovery. */}
                         {permissions.handleRecovery && c.adjustmentWaiting && (
-                          <span className="inline-flex gap-1">
+                          <span className="mt-1.5 inline-flex flex-wrap justify-center gap-1 max-md:justify-end">
                             <Button
                               size="xs"
                               variant="outline"
@@ -2266,7 +2298,7 @@ function BookingDetailPanel({
                           c.earlyRequestedAt &&
                           !c.earlyApprovedAt &&
                           permissions.approvePaidEarly && (
-                            <span className="inline-flex gap-1">
+                            <span className="mt-1.5 inline-flex flex-wrap justify-center gap-1 max-md:justify-end">
                               <Button
                                 size="xs"
                                 variant="outline"
@@ -2632,13 +2664,23 @@ export function ReviewDialog({
           });
         }}
       >
-        <div className="flex gap-2">
-          <Button type="button" size="sm" variant={approve ? "default" : "outline"} onClick={() => setApprove(true)}>
-            Approve
-          </Button>
-          <Button type="button" size="sm" variant={approve ? "outline" : "default"} onClick={() => setApprove(false)}>
-            Reject
-          </Button>
+        {/* A choice, not an action: the solid button is the Confirm below. */}
+        <div role="group" aria-label="Decision" className="grid grid-cols-2 rounded-xl border border-border bg-secondary p-1 text-xs">
+          {[true, false].map((choice) => (
+            <button
+              key={String(choice)}
+              type="button"
+              aria-pressed={approve === choice}
+              onClick={() => setApprove(choice)}
+              className={`h-8 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:h-10 ${
+                approve === choice
+                  ? `bg-card font-semibold shadow-sm ${choice ? "text-emerald-700" : "text-red-700"}`
+                  : "font-medium hover:bg-card/60"
+              }`}
+            >
+              {choice ? "Approve" : "Reject"}
+            </button>
+          ))}
         </div>
 
         {!approve && (
@@ -2659,14 +2701,14 @@ export function ReviewDialog({
         )}
 
         <Field label="Remark — compulsory">
-          <RemarkSelect presets="verifyBooking" name="note" required key={String(approve)} kind={approve ? "Approved" : "Rejected"} />
+          <RemarkSelect className={FIELD} presets="verifyBooking" name="note" required key={String(approve)} kind={approve ? "Approved" : "Rejected"} />
         </Field>
 
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="outline" size="sm" onClick={onClose}>
             Back
           </Button>
-          <Button type="submit" size="sm" disabled={busy}>
+          <Button type="submit" size="sm" variant={approve ? "default" : "destructive"} disabled={busy}>
             {busy ? "Processing…" : approve ? "Confirm approval" : "Confirm rejection"}
           </Button>
         </div>
@@ -2769,9 +2811,11 @@ export function BookingFormDialog({
     <Modal title={title} onClose={onClose}>
       {/* Owner 2 Nov — four groups in task order, split by a hairline: the
           Plot, who buys it, how it was sold, how it is paid. The actions stay
-          pinned to the dialog's foot however long the form runs. */}
+          pinned to the dialog's foot however long the form runs. Customer's
+          heading is lifted to the other groups' style from here, because the
+          Hold form shares CustomerParties and keeps its own. */}
       <form
-        className="space-y-4"
+        className="space-y-4 [&_h3]:text-sm [&_h3]:normal-case [&_h3]:tracking-normal"
         onSubmit={(e) => {
           e.preventDefault();
           const f = new FormData(e.currentTarget);
@@ -2849,7 +2893,7 @@ export function BookingFormDialog({
                 </option>
                 {projectPlots.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.plotType} {p.plotNumber}
+                    {p.plotNumber} · {humanise(p.plotType)}
                   </option>
                 ))}
               </select>
@@ -2863,7 +2907,7 @@ export function BookingFormDialog({
             <dd className="text-right font-medium">
               {plot.holdPersonName
                 ? `On Hold for ${plot.holdPersonName}`
-                : plot.status.replaceAll("_", " ")}
+                : humanise(plot.status)}
             </dd>
             <dt className="text-muted-foreground">Size (W × L)</dt>
             <dd className="text-right tabular-nums font-medium">
@@ -2891,7 +2935,7 @@ export function BookingFormDialog({
 
         {noCustomer && !plot?.holdId ? (
           <section className="space-y-2 border-t border-border/60 pt-4">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Customer</h3>
+            <h3 className="text-sm font-semibold text-foreground">Customer</h3>
             <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               <Badge variant="warning">Customer Pending</Badge>
               Booked under the Member. Add the Customer later from the Booking or the Member&apos;s profile.
@@ -2908,8 +2952,8 @@ export function BookingFormDialog({
               <Button
                 type="button"
                 size="xs"
-                variant="ghost"
-                className="-mt-2"
+                variant="link"
+                className="-mt-2 px-0"
                 onClick={() => {
                   setNoCustomer(true);
                   setSoldByType("MEMBER");
@@ -2948,7 +2992,7 @@ export function BookingFormDialog({
           )}
           <Field label="Booking Date">
             <Input
-              className="h-9 text-xs"
+              className={FIELD}
               type="date"
               max={today}
               required
@@ -2959,7 +3003,7 @@ export function BookingFormDialog({
           {bookingDate < today && (
             <div className="sm:col-span-2">
               <Field label="Reason for the backdated Booking Date — compulsory">
-                <RemarkSelect presets="backdatedBooking" name="bookingDateReason" className="h-9 text-xs" required />
+                <RemarkSelect presets="backdatedBooking" name="bookingDateReason" className={FIELD} required />
               </Field>
             </div>
           )}
@@ -2973,7 +3017,7 @@ export function BookingFormDialog({
 
         {requireReason && (
           <Field label="Reason for replacing this request — compulsory">
-            <RemarkSelect presets="resendBooking" name="reason" className="h-9 text-xs" required />
+            <RemarkSelect presets="resendBooking" name="reason" className={FIELD} required />
           </Field>
         )}
 
@@ -3020,7 +3064,7 @@ function AddCustomerDialog({
   return (
     <Modal title={`Add Customer · ${row.bookingNumber ?? "Booking Request"} · ${row.project} ${row.plotNumber}`} onClose={onClose}>
       <form
-        className="space-y-4"
+        className="space-y-4 [&_h3]:text-sm [&_h3]:normal-case [&_h3]:tracking-normal"
         onSubmit={(e) => {
           e.preventDefault();
           onSubmit(
@@ -3224,7 +3268,7 @@ function ScheduleEditor({
           <span aria-hidden />
         </div>
       ) : (
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+        <h3 className="text-sm font-semibold text-foreground">
           Payment Schedule
         </h3>
       )}
@@ -3246,7 +3290,7 @@ function ScheduleEditor({
             ) : (
               <>
                 <Input
-                  className="h-9 w-full min-w-0 text-xs"
+                  className={`${FIELD} min-w-0`}
                   aria-label={`Instalment ${line.seq} percent`}
                   type="number"
                   // Four places, as stored: Revise now arrives with 33.3333 and
@@ -3272,7 +3316,7 @@ function ScheduleEditor({
                   }
                 />
                 <Input
-                  className="h-9 w-full min-w-0 text-xs"
+                  className={`${FIELD} min-w-0`}
                   aria-label={`Instalment ${line.seq} due date`}
                   type="date"
                   // A part-received first instalment may already be past due;
@@ -3434,7 +3478,7 @@ function ScheduleDialog({
           received={received}
         />
         <Field label="Reason — compulsory">
-          <RemarkSelect presets="reviseSchedule" name="reason" required />
+          <RemarkSelect className={FIELD} presets="reviseSchedule" name="reason" required />
         </Field>
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="outline" size="sm" onClick={onClose}>
@@ -3497,7 +3541,7 @@ function SharesDialog({
         }}
       >
         <div className="flex items-center justify-between">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Buyers</h3>
+          <h3 className="text-sm font-semibold text-foreground">Buyers</h3>
           {/* Owner 4 Nov — no "Sole buyer — blank means 100%" line. */}
           {parties.length > 1 && (
             <span className={`text-[11px] tabular-nums ${total !== 100 ? "text-red-700" : "text-muted-foreground"}`}>
@@ -3532,7 +3576,7 @@ function SharesDialog({
               <option value="ADDITIONAL">Additional Customer</option>
             </select>
             <Input
-              className="h-9 w-full min-w-0 text-xs"
+              className={`${FIELD} min-w-0`}
               aria-label={`Buyer ${index + 1} share percent`}
               type="number"
               step="0.0001"
@@ -3575,7 +3619,7 @@ function SharesDialog({
           Add Additional Customer
         </Button>
         <Field label="Reason — compulsory">
-          <RemarkSelect presets="changeShares" name="reason" required />
+          <RemarkSelect className={FIELD} presets="changeShares" name="reason" required />
         </Field>
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="outline" size="sm" onClick={onClose}>
@@ -3697,10 +3741,10 @@ function SoldByForm({
         />
       )}
       <Field label="Reason — compulsory">
-        <RemarkSelect presets="soldByCorrection" name="reason" required />
+        <RemarkSelect className={FIELD} presets="soldByCorrection" name="reason" required />
       </Field>
       <Field label="Supporting remark — compulsory">
-        <Input name="supportingNote" required minLength={3} />
+        <Input className={FIELD} name="supportingNote" required minLength={3} />
       </Field>
       <div className="flex justify-end gap-2 pt-2">
         <Button type="button" variant="outline" size="sm" onClick={onClose}>
@@ -3749,7 +3793,7 @@ function CompletionSection({
       {(atCompletion || delivered) && (
         <div className="space-y-3 text-xs">
           <div>
-            <p className="font-medium text-foreground">Final buyer details</p>
+            <p className="text-sm font-semibold text-foreground">Final buyer details</p>
             {finalBuyers.length === 0 ? (
               <p className="text-muted-foreground">
                 Not recorded. Aadhaar, Date of Birth and Address are required for every final buyer
@@ -3779,7 +3823,7 @@ function CompletionSection({
 
           {live && (
             <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/5 p-3">
-              <p className="font-medium text-emerald-700">
+              <p className="text-sm font-semibold text-emerald-700">
                 Delivered · {live.route === "ALLOTMENT" ? "Allotment" : "Registry"} route
               </p>
               {live.route === "ALLOTMENT" ? (
@@ -3821,12 +3865,17 @@ function CompletionSection({
               </Button>
             )}
             {atCompletion && permissions.recordCompletion && (
-              <Button size="sm" onClick={() => onAction({ kind: "COMPLETION", row })}>
+              // With both permissions the page's one solid button is Delivered, at the top.
+              <Button
+                size="sm"
+                variant={permissions.recordFinalBuyers ? "outline" : "default"}
+                onClick={() => onAction({ kind: "COMPLETION", row })}
+              >
                 Record Allotment / Registry
               </Button>
             )}
             {delivered && permissions.reopenDelivered && (
-              <Button size="sm" variant="ghost" onClick={() => onAction({ kind: "REOPEN", row })}>
+              <Button size="sm" variant="outline" onClick={() => onAction({ kind: "REOPEN", row })}>
                 Exceptional reopen
               </Button>
             )}
@@ -3982,6 +4031,7 @@ export function FinalBuyersDialog({
               ) : (
                 <Field label="Ownership share">
                   <Input
+                    className={FIELD}
                     max={shareRoom(rows, index)}
                     value={buyer.sharePercent}
                     onChange={(e) =>
@@ -3994,6 +4044,7 @@ export function FinalBuyersDialog({
               )}
               <Field label="Date of Birth">
                 <Input
+                  className={FIELD}
                   type="date"
                   value={buyer.dateOfBirth}
                   onChange={(e) => update(index, { dateOfBirth: e.target.value })}
@@ -4003,6 +4054,7 @@ export function FinalBuyersDialog({
               <div className="col-span-2">
                 <Field label="Address">
                   <Input
+                    className={FIELD}
                     value={buyer.address}
                     onChange={(e) => update(index, { address: e.target.value })}
                     required
@@ -4015,6 +4067,7 @@ export function FinalBuyersDialog({
                 <div className="col-span-2">
                   <Field label="Aadhaar Number">
                     <Input
+                      className={FIELD}
                       value={buyer.aadhaar}
                       onChange={(e) => update(index, { aadhaar: e.target.value })}
                       {...AADHAAR_INPUT}
@@ -4028,6 +4081,7 @@ export function FinalBuyersDialog({
                 <div className="col-span-2">
                   <Field label="PAN — blank means not available">
                     <Input
+                      className={FIELD}
                       value={buyer.pan}
                       onChange={(e) => update(index, { pan: e.target.value.toUpperCase() })}
                       {...PAN_INPUT}
@@ -4216,7 +4270,7 @@ export function DeliverDialog({
         }}
       >
         <div className="space-y-3">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          <p className="text-sm font-semibold text-foreground">
             Final buyer details
           </p>
           {rows.map((buyer, index) => (
@@ -4258,6 +4312,7 @@ export function DeliverDialog({
               ) : (
                 <Field label="Ownership share">
                   <Input
+                    className={FIELD}
                     max={shareRoom(rows, index)}
                     value={buyer.sharePercent}
                     onChange={(e) =>
@@ -4270,6 +4325,7 @@ export function DeliverDialog({
               )}
               <Field label="Date of Birth">
                 <Input
+                  className={FIELD}
                   type="date"
                   value={buyer.dateOfBirth}
                   onChange={(e) => update(index, { dateOfBirth: e.target.value })}
@@ -4279,6 +4335,7 @@ export function DeliverDialog({
               <div className="col-span-2">
                 <Field label="Address">
                   <Input
+                    className={FIELD}
                     value={buyer.address}
                     onChange={(e) => update(index, { address: e.target.value })}
                     required
@@ -4293,6 +4350,7 @@ export function DeliverDialog({
               {buyer.personId && !onFile(buyer.personId) && (
                 <Field label="Aadhaar Number">
                   <Input
+                    className={FIELD}
                     value={buyer.aadhaar}
                     onChange={(e) => update(index, { aadhaar: e.target.value })}
                     {...AADHAAR_INPUT}
@@ -4309,6 +4367,7 @@ export function DeliverDialog({
               {buyer.personId && !panOnFile(buyer.personId) && (
                 <Field label="PAN — blank means not available">
                   <Input
+                    className={FIELD}
                     value={buyer.pan}
                     onChange={(e) => update(index, { pan: e.target.value.toUpperCase() })}
                     placeholder="ABCDE1234F"
@@ -4347,7 +4406,7 @@ export function DeliverDialog({
         </div>
 
         <div className="space-y-3 border-t border-border/60 pt-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          <p className="text-sm font-semibold text-foreground">
             Completion route
           </p>
           <Field label="Route">
@@ -4364,13 +4423,13 @@ export function DeliverDialog({
           {route === "ALLOTMENT" ? (
             <div className="grid gap-2 md:grid-cols-2">
               <Field label="Allotment Date">
-                <Input type="date" name="allotmentDate" required />
+                <Input className={FIELD} type="date" name="allotmentDate" required />
               </Field>
               <Field label="Allotment Number">
-                <Input name="allotmentNumber" required />
+                <Input className={FIELD} name="allotmentNumber" required />
               </Field>
               <Field label="Allotment Given To">
-                <Input name="allotmentGivenTo" required />
+                <Input className={FIELD} name="allotmentGivenTo" required />
               </Field>
               <Field label="Patta Issued">
                 <select
@@ -4384,17 +4443,17 @@ export function DeliverDialog({
               </Field>
               {pattaIssued === "YES" && (
                 <Field label="Patta Date">
-                  <Input type="date" name="pattaDate" required />
+                  <Input className={FIELD} type="date" name="pattaDate" required />
                 </Field>
               )}
             </div>
           ) : (
             <div className="grid gap-2 md:grid-cols-2">
               <Field label="Advocate Name">
-                <Input name="advocateName" required />
+                <Input className={FIELD} name="advocateName" required />
               </Field>
               <Field label="Registry Date">
-                <Input type="date" name="registryDate" required />
+                <Input className={FIELD} type="date" name="registryDate" required />
               </Field>
             </div>
           )}
@@ -4475,13 +4534,13 @@ export function CompletionDialog({
         {route === "ALLOTMENT" ? (
           <>
             <Field label="Allotment Date">
-              <Input type="date" name="allotmentDate" required />
+              <Input className={FIELD} type="date" name="allotmentDate" required />
             </Field>
             <Field label="Allotment Number">
-              <Input name="allotmentNumber" required />
+              <Input className={FIELD} name="allotmentNumber" required />
             </Field>
             <Field label="Allotment Given To">
-              <Input name="allotmentGivenTo" required />
+              <Input className={FIELD} name="allotmentGivenTo" required />
             </Field>
             <Field label="Patta Issued">
               <select
@@ -4495,17 +4554,17 @@ export function CompletionDialog({
             </Field>
             {pattaIssued === "YES" && (
               <Field label="Patta Date">
-                <Input type="date" name="pattaDate" required />
+                <Input className={FIELD} type="date" name="pattaDate" required />
               </Field>
             )}
           </>
         ) : (
           <>
             <Field label="Advocate Name">
-              <Input name="advocateName" required />
+              <Input className={FIELD} name="advocateName" required />
             </Field>
             <Field label="Registry Date">
-              <Input type="date" name="registryDate" required />
+              <Input className={FIELD} type="date" name="registryDate" required />
             </Field>
           </>
         )}
@@ -4593,16 +4652,16 @@ function CancellationDecisionDialog({
         {approve && !noPayment && (
           <>
             <Field label="Refund Payment Reference No.">
-              <Input name="reference" required />
+              <Input className={FIELD} name="reference" required />
             </Field>
             <Field label="Refund action date">
-              <Input type="date" name="actionDate" required defaultValue={istDay(new Date())} />
+              <Input className={FIELD} type="date" name="actionDate" required defaultValue={istDay(new Date())} />
             </Field>
           </>
         )}
 
         <Field label="Remark — compulsory">
-          <RemarkSelect presets="decideCancellation" name="note" required kind={approve ? "Approved" : "Rejected"} />
+          <RemarkSelect className={FIELD} presets="decideCancellation" name="note" required kind={approve ? "Approved" : "Rejected"} />
         </Field>
 
         <div className="flex justify-end gap-2 pt-2">
@@ -4684,7 +4743,7 @@ function ChangePlotDialog({
           </select>
         </Field>
         <Field label="Remark — compulsory">
-          <RemarkSelect presets="changePlot" name="remark" required />
+          <RemarkSelect className={FIELD} presets="changePlot" name="remark" required />
         </Field>
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="outline" size="sm" onClick={onClose}>
@@ -4755,7 +4814,7 @@ function ChangePlotDecisionDialog({
               {/* Owner 4 Nov 2026 — blank, never the old Plot's %: what was paid is
                   a different % of a Plot at another price, and a prefilled old
                   figure confirmed unchanged would carry the wrong one across. */}
-              <Input name="appliedPercent" required inputMode="decimal" />
+              <Input className={FIELD} name="appliedPercent" required inputMode="decimal" />
             </Field>
             {/* The editor carries its own Payment Schedule heading; a second
                 "Revised payment schedule" label over it said the same twice. */}
@@ -4765,7 +4824,7 @@ function ChangePlotDecisionDialog({
         )}
 
         <Field label="Remark — compulsory">
-          <RemarkSelect presets="decideChangePlot" name="note" required kind={approve ? "Approved" : "Rejected"} />
+          <RemarkSelect className={FIELD} presets="decideChangePlot" name="note" required kind={approve ? "Approved" : "Rejected"} />
         </Field>
 
         <div className="flex justify-end gap-2 pt-2">
