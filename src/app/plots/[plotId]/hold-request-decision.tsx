@@ -6,7 +6,7 @@
 import React from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { Field, Modal } from "@/components/ui/modal";
+import { Field, Modal, inputClass } from "@/components/ui/modal";
 import { RemarkSelect } from "@/components/ui/remark-select";
 import { decideHoldRequestAction } from "../actions";
 
@@ -63,6 +63,7 @@ export default function HoldRequestDecision({ requestId, buyer }: { requestId: s
           >
             <Field label="Remark — compulsory">
               <RemarkSelect
+                className={inputClass}
                 presets="decideHoldRequest"
                 name="note"
                 required
@@ -74,7 +75,7 @@ export default function HoldRequestDecision({ requestId, buyer }: { requestId: s
               <Button type="button" variant="outline" size="sm" onClick={() => setApprove(null)}>
                 Back
               </Button>
-              <Button type="submit" size="sm" disabled={busy}>
+              <Button type="submit" size="sm" variant={approve ? "default" : "destructive"} disabled={busy}>
                 {busy ? "Processing…" : approve ? "Confirm approval" : "Confirm rejection"}
               </Button>
             </div>

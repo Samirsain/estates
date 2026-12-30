@@ -7,14 +7,14 @@ import React from "react";
 import { safely } from "@/lib/safely";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, CheckCircle2, ChevronsUpDown, Plus, X, Trash2, Pencil, Lock, Pause, Calendar, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronsUpDown, Plus, Search, X, Trash2, Pencil, Lock, Pause, Calendar, XCircle } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { PersonLink } from "@/components/person-link";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input, NO_STEPPER } from "@/components/ui/input";
-import { Field, Modal, ModalError } from "@/components/ui/modal";
+import { Field, Modal, ModalError, inputClass } from "@/components/ui/modal";
 import { RemarkSelect } from "@/components/ui/remark-select";
 import type { SoldByType } from "@prisma/client";
 import { PersonPicker, personLabel } from "@/components/person-picker";
@@ -54,7 +54,6 @@ import {
   formatDimension,
   formatPlotSize,
   formatQuantity,
-  istDay,
   parseDimension,
   typeDimension,
   type StaffRole,
@@ -321,10 +320,7 @@ const rowButton = "h-7 flex-1 basis-0 px-1.5 text-[11px] max-md:h-9 max-md:text-
 // "Payment Completed" on one line, so no pill wraps into two. Every screen says
 // Waiting Approval — a Plot, a Booking Request and an Acquisition are all
 // waiting on the same kind of decision.
-const statusBadge = "w-[9rem] max-md:w-auto justify-center whitespace-nowrap text-center leading-tight";
-
-const inputClass =
-  `h-10 w-full rounded-xl border border-input bg-secondary px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${NO_STEPPER}`;
+const statusBadge = "w-[9rem] max-lg:w-[7.5rem] max-md:w-auto justify-center whitespace-nowrap text-center leading-tight";
 
 /** Filters sit inline and size to their content, unlike a form field. */
 const filterClass =
@@ -444,7 +440,7 @@ function SideBoxes({
   const picker = sides.otherFt.trim() !== "" && (
     <select
       aria-label="Corner the Other side cuts"
-      className={`${className} ${inline ? "" : "col-start-5"} px-0.5 text-[11px]`}
+      className={`${className} ${inline ? "" : "col-start-5 max-md:[grid-column:5/span_2]"} px-0.5 text-[11px]`}
       value={sides.otherCorner}
       onChange={(e) => onChange({ ...sides, otherCorner: e.target.value })}
     >
@@ -630,9 +626,7 @@ function SideControl({
 
   const kindSelect = (
     <select
-      className={`${inputClass} ${
-        layout === "row" ? "h-8 text-xs" : "h-7 text-xs font-medium"
-      } w-full min-w-0`}
+      className={`${inputClass} min-w-0`}
       aria-label={`${boundary.side.toLowerCase()} boundary`}
       value={boundary.kind}
       onChange={(e) => {
@@ -654,9 +648,7 @@ function SideControl({
 
   const detailInput = (
     <input
-      className={`${inputClass} ${
-        layout === "row" ? "h-8 text-xs" : "h-7 text-xs font-normal"
-      } w-full min-w-0`}
+      className={`${inputClass} min-w-0`}
       inputMode={isRoad ? "decimal" : undefined}
       // The label column this replaces said exactly this, in the same row, for
       // every one of the four sides.
@@ -677,9 +669,7 @@ function SideControl({
 
   const roadSelect = hasPreconfiguredRoads && (
     <select
-      className={`${inputClass} ${
-        layout === "row" ? "h-8 text-xs" : "h-7 text-xs font-medium"
-      } w-full min-w-0`}
+      className={`${inputClass} min-w-0`}
       value={selectedRoad ? `${selectedRoad.threshold}|${selectedRoad.remark || ""}` : "custom"}
       onChange={(e) => {
         const val = e.target.value;
@@ -720,7 +710,7 @@ function SideControl({
         {/* Controls stacked */}
         <div className="flex flex-col gap-1 min-w-0 flex-1">
           <select
-            className="h-7 w-full rounded-md border border-border bg-card px-2 text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-ring transition-colors"
+            className="h-7 w-full max-md:h-9 rounded-md border border-border bg-card px-2 text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-ring transition-colors"
             aria-label={`${boundary.side.toLowerCase()} boundary`}
             value={boundary.kind}
             onChange={(e) => {
@@ -742,7 +732,7 @@ function SideControl({
           {isRoad && hasPreconfiguredRoads ? (
             <div className="flex items-center gap-1 min-w-0">
               <select
-                className="h-7 min-w-0 flex-1 rounded-md border border-border bg-card px-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring transition-colors"
+                className="h-7 min-w-0 flex-1 max-md:h-9 rounded-md border border-border bg-card px-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring transition-colors"
                 value={selectedRoad ? `${selectedRoad.threshold}|${selectedRoad.remark || ""}` : "custom"}
                 onChange={(e) => {
                   const val = e.target.value;
@@ -763,7 +753,7 @@ function SideControl({
               </select>
               {isCustomRoad && (
                 <input
-                  className="h-7 w-14 shrink-0 rounded-md border border-border bg-card px-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring transition-colors"
+                  className="h-7 w-14 shrink-0 max-md:h-9 rounded-md border border-border bg-card px-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring transition-colors"
                   inputMode="decimal"
                   placeholder="ft"
                   aria-label={`${boundary.side.toLowerCase()} road width in feet`}
@@ -774,7 +764,7 @@ function SideControl({
             </div>
           ) : (
             <input
-              className="h-7 w-full rounded-md border border-border bg-card px-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring transition-colors"
+              className="h-7 w-full max-md:h-9 rounded-md border border-border bg-card px-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring transition-colors"
               inputMode={isRoad ? "decimal" : undefined}
               placeholder={isRoad ? "Width ft" : detailLabel}
               value={isRoad ? (boundary.roadWidthFt ?? "") : (boundary.reference ?? "")}
@@ -791,13 +781,13 @@ function SideControl({
   }
 
   return (
-    <div className="grid grid-cols-[3.25rem_1fr_1fr] items-start gap-1.5">
-      <span className="pt-1.5 text-xs font-medium text-foreground">{SIDE_NAME[boundary.side]}</span>
+    <div className="grid grid-cols-[3.25rem_1fr_1fr] items-center gap-1.5">
+      <span className="text-xs font-medium text-foreground">{SIDE_NAME[boundary.side]}</span>
       {kindSelect}
       {hasPreconfiguredRoads ? (
         <div className="flex w-full items-center gap-1 min-w-0">
           {roadSelect}
-          {isCustomRoad && React.cloneElement(detailInput, { id: `${boundary.side}-detail`, className: "h-8 w-16 shrink-0 rounded-lg border border-input bg-card px-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40" })}
+          {isCustomRoad && React.cloneElement(detailInput, { id: `${boundary.side}-detail`, className: "h-9 w-16 shrink-0 rounded-lg border border-input bg-card px-2 text-xs max-md:h-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40" })}
         </div>
       ) : (
         React.cloneElement(detailInput, { id: `${boundary.side}-detail` })
@@ -883,7 +873,7 @@ function HoldHistory({ plot }: { plot: PlotRowView }) {
 /** The three derived areas, shown together because they are one measurement. */
 function AreaReadout({ preview }: { preview: Preview }) {
   return (
-    <div className="text-right tabular-nums">
+    <div className="tabular-nums">
       <p className="text-sm font-semibold text-foreground">
         {preview.areaSqFt}
         <span className="ml-1 text-[10px] font-normal text-muted-foreground">sq ft</span>
@@ -1168,12 +1158,17 @@ export default function PlotsClient({
               </option>
             ))}
           </select>
-          <Input
-            className="h-9 w-56 max-md:h-10 max-md:w-full"
-            placeholder="Search Plot Number or Customer"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
+          {/* Takes what the filters leave, so the row ends where the table does. */}
+          <div className="relative min-w-52 flex-1 max-md:basis-full">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2" />
+            <Input
+              className="h-9 pl-9 max-md:h-10"
+              aria-label="Search Plots"
+              placeholder="Search Plot Number or Customer"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
         </div>
 
         {notice && (
@@ -1213,22 +1208,22 @@ export default function PlotsClient({
           </Card>
         ) : (
           <div className="overflow-x-auto">
-            <table className="phone-list w-full min-w-[62rem] border-collapse text-sm">
+            <table className="phone-list w-full border-collapse text-sm lg:min-w-[56rem]">
               <thead className="border-b border-border text-left text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                <tr>
-                  <th className="px-3 py-1">Plot · Type / Project</th>
-                  <th className="w-[9.5rem] px-3 py-1 text-center">Size (W × L)</th>
-                  <th className="px-3 py-1 text-center">Area</th>
-                  <th className="px-3 py-1 text-center">Status</th>
-                  <th className="px-3 py-1 text-center">Location</th>
-                  <th className="w-[5rem] px-3 py-1 text-center">PLC</th>
+                <tr className="[&>th]:whitespace-nowrap [&>th]:px-2 [&>th]:py-2 lg:[&>th]:px-3">
+                  <th>Plot · Type / Project</th>
+                  <th className="w-[9.5rem] text-center md:max-lg:hidden">Size (W × L)</th>
+                  <th className="text-center">Area</th>
+                  <th className="text-center">Status</th>
+                  <th className="text-center">Location</th>
+                  <th className="w-[5rem] text-center md:max-lg:hidden">PLC</th>
                   {/* Clicking the column groups the rows by the status that
                       decides their buttons — every Available together, every
                       Hold together — because a list read for what to do next
                       is read one action at a time. Clicking again returns to
                       plot order. It orders what is on the screen; the filters
                       above still decide what is on it. */}
-                  <th className="px-3 py-1 text-center">
+                  <th className="text-center">
                     <button
                       type="button"
                       onClick={() => setGrouped((on) => !on)}
@@ -1294,6 +1289,10 @@ export default function PlotsClient({
                   // rather than a widening.
                   const shown = shownFor(plot);
                   const why = statusReason(plot, shown.because);
+                  // No PLC version charges nothing: 0, not a dash. A dash is
+                  // left for a charge that could not be worked out.
+                  const plcShown = plot.plc ? `${Number(plot.plc.totalPercent).toFixed(2)}%` : plot.plcIssue ? "—" : "0.00%";
+                  const charged = Number(plot.plc?.totalPercent ?? 0) > 0;
                   // DESIGN §9.3 — a Member Hold Request is about one Plot, so
                   // it is read and decided on that Plot's row, in queue order.
                   const requests = holdRequests.filter((r) => r.plotId === plot.id);
@@ -1309,7 +1308,7 @@ export default function PlotsClient({
                     <tr>
                       <td
                         colSpan={7}
-                        className="px-3 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
+                        className="border-b border-border/60 bg-secondary px-2 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground lg:px-3"
                       >
                         {STATUS_LABEL[shown.status] ?? shown.status}
                         <span className="ml-1.5 font-medium normal-case">
@@ -1329,11 +1328,11 @@ export default function PlotsClient({
                     // the action were centred while Plot, Size, Area and
                     // Location hung from the top, so every column started on a
                     // different line.
-                    className="h-14 border-b border-border/60 align-middle transition-colors hover:bg-secondary/50"
+                    className="h-14 border-b border-border/60 align-middle transition-colors hover:bg-secondary/50 [&>td]:px-2 [&>td]:py-2 lg:[&>td]:px-3"
                   >
                     {/* Owner 2 Nov — as on Buyback and Enquiries: Plot No. ·
                         Type, the Project under it (its code first, 18 Nov). */}
-                    <td className="px-3 py-2">
+                    <td>
                       <Link
                         href={`/plots/${plot.id}`}
                         className="font-semibold text-primary hover:underline"
@@ -1344,14 +1343,18 @@ export default function PlotsClient({
                         {" · "}
                         {PLOT_TYPE_LABEL[plot.plotType] ?? plot.plotType}
                       </span>
-                      <span className="block text-[11px] font-medium text-foreground">
+                      {/* On a tablet Size is folded in here and PLC under Location, so the Action stays on screen. */}
+                      <span className="hidden text-xs tabular-nums md:max-lg:block">
+                        {[formatPlotSize(plot.widthFt, plot.lengthFt), (plot.exactAreaSqFt || anySide(plot.sides) || !formatPlotSize(plot.widthFt, plot.lengthFt)) && "Irregular"].filter(Boolean).join(" · ")}
+                      </span>
+                      <span className="block text-xs">
                         {plot.projectCode} · {plot.project}
                       </span>
                     </td>
                     {/* The sides the Plot is measured by. An irregular Plot has
                         none — it carries an exact area instead, which the next
                         column already shows. */}
-                    <td className="px-3 py-2 text-center tabular-nums">
+                    <td className="text-center tabular-nums md:max-lg:hidden">
                       {formatPlotSize(plot.widthFt, plot.lengthFt) ? (
                         // Width, the cross, length — three columns, not one
                         // string. A side that carries inches is wider than one
@@ -1378,7 +1381,7 @@ export default function PlotsClient({
                     {/* Area is what a Plot is bought by, so it carries weight.
                         Square metres are dropped: nobody quotes a plot in them
                         here, and the Plot's own page still has all three. */}
-                    <td className="at-end at-line px-3 py-2 text-center tabular-nums">
+                    <td className="at-end at-line text-center tabular-nums">
                       {/* Both figures are quoted, so both are read at the same
                           size. Only the unit steps back. */}
                       <span className="block whitespace-nowrap font-semibold text-foreground">
@@ -1394,7 +1397,7 @@ export default function PlotsClient({
                         </span>
                       </span>
                     </td>
-                    <td className="at-end at-top px-3 py-2 text-center">
+                    <td className="at-end at-top text-center">
                       {/* One pill, not two. A restricted Plot is Not Available
                           by rule — plotReturnState keeps it there — so "Not
                           Available · Not for Sale" said the same thing twice
@@ -1461,25 +1464,25 @@ export default function PlotsClient({
 
                         The position comes from the sides alone, so it shows
                         with or without a PLC version (owner, 24 Nov 2026). */}
-                    <td className="at-line px-3 py-2 text-center text-xs">
+                    <td className="at-line text-center text-xs">
                       {/* One of the thirty names a position can have, not a
                           phrase assembled per row: the column is read down.
                           Every line is a name from the same catalogue — PARK
                           FACING is not a footnote to NORTH-WEST CORNER, so it
                           is not set smaller than it. */}
                       {locationChargeLabel(plot.boundaries as Boundary[]).map((line) => (
-                        <span key={line} className="block font-semibold text-foreground">
+                        <span key={line} className="block font-medium text-foreground">
                           {line}
                         </span>
                       ))}
                       {plot.plcIssue && <span className="block text-[11px] text-amber-800">{plot.plcIssue}</span>}
+                      <span className={`hidden tabular-nums md:max-lg:block ${charged ? "font-semibold" : ""}`}>PLC {plcShown}</span>
                     </td>
-                    <td className="px-3 py-2 text-center text-sm font-semibold tabular-nums" data-label="PLC">
-                      {/* No PLC version charges nothing: 0, not a dash. A dash
-                          is left for a charge that could not be worked out. */}
-                      {plot.plc ? `${Number(plot.plc.totalPercent).toFixed(2)}%` : plot.plcIssue ? "—" : "0.00%"}
+                    {/* Only a charge carries weight: down a column of zeros the 3.00% is what is looked for. */}
+                    <td className={`text-center tabular-nums md:max-lg:hidden ${charged ? "font-semibold" : ""}`} data-label="PLC">
+                      {plcShown}
                     </td>
-                    <td className="at-end at-two w-px whitespace-nowrap py-2 pl-3 pr-2">
+                    <td className="at-end at-two w-px whitespace-nowrap">
                       {/* Three calls to action only (owner, 28 Oct 2026): Make
                           Available, Hold and Book. On a held Plot, Hold opens
                           what can be done to that Hold — Extend, an extension
@@ -1578,7 +1581,7 @@ export default function PlotsClient({
                   one. */}
               <Field label="Requested By">
                 <select
-                  className={`${inputClass} w-full`}
+                  className={inputClass}
                   value={holdSourceType}
                   onChange={(e) => {
                     setHoldSourceType(e.target.value as SoldByType);
@@ -1655,7 +1658,7 @@ export default function PlotsClient({
           // way to book something other than the row that was clicked.
           fixedPlot={{
             project: dialog.plot.project,
-            plot: `${dialog.plot.plotType.replaceAll("_", " ")} ${dialog.plot.plotNumber}`,
+            plot: `${dialog.plot.plotNumber} · ${PLOT_TYPE_LABEL[dialog.plot.plotType] ?? dialog.plot.plotType}`,
           }}
           bookable={bookable}
           people={people}
@@ -1714,7 +1717,7 @@ export default function PlotsClient({
           onClose={() => setDialog(null)}
           fields={
             <Field label="Reason — compulsory">
-              <RemarkSelect presets="makeAvailable" name="reason" required />
+              <RemarkSelect className={inputClass} presets="makeAvailable" name="reason" required />
             </Field>
           }
           onSubmit={async (f) => {
@@ -1734,12 +1737,13 @@ export default function PlotsClient({
       {dialog?.kind === "CANCEL_HOLD" && dialog.plot.hold && (
         <ConfirmDialog
           title="Cancel Hold"
+          ends
           plot={dialog.plot}
           busy={busy}
           onClose={() => setDialog(null)}
           fields={
             <Field label="Reason — compulsory">
-              <RemarkSelect presets="cancelHold" name="reason" required />
+              <RemarkSelect className={inputClass} presets="cancelHold" name="reason" required />
             </Field>
           }
           onSubmit={(f) =>
@@ -1770,7 +1774,7 @@ export default function PlotsClient({
                 />
               </Field>
               <Field label="Reason — compulsory">
-                <RemarkSelect presets="holdExtension" name="reason" required />
+                <RemarkSelect className={inputClass} presets="holdExtension" name="reason" required />
               </Field>
               <HoldHistory plot={dialog.plot} />
             </>
@@ -1791,6 +1795,7 @@ export default function PlotsClient({
       {dialog?.kind === "DECIDE_EXTENSION" && dialog.plot.hold?.pendingExtensionId && (
         <ConfirmDialog
           title={dialog.approve ? "Approve Hold extension" : "Reject Hold extension"}
+          ends={!dialog.approve}
           plot={dialog.plot}
           consequence={`${
             dialog.approve
@@ -1808,6 +1813,7 @@ export default function PlotsClient({
           fields={
             <Field label="Remark">
               <RemarkSelect
+                className={inputClass}
                 presets="decideHoldExtension"
                 name="note"
                 kind={dialog.approve ? "Approved" : "Rejected"}
@@ -1852,6 +1858,7 @@ export default function PlotsClient({
           >
             <Field label="Remark — compulsory">
               <RemarkSelect
+                className={inputClass}
                 presets="decideHoldRequest"
                 name="note"
                 required
@@ -1862,7 +1869,7 @@ export default function PlotsClient({
               <Button type="button" variant="outline" size="sm" onClick={() => setDialog(null)}>
                 Back
               </Button>
-              <Button type="submit" size="sm" disabled={busy}>
+              <Button type="submit" size="sm" variant={dialog.approve ? "default" : "destructive"} disabled={busy}>
                 {busy ? "Processing…" : dialog.approve ? "Confirm approval" : "Confirm rejection"}
               </Button>
             </div>
@@ -1884,6 +1891,7 @@ function ConfirmDialog({
   title,
   plot,
   consequence,
+  ends,
   fields,
   busy,
   onClose,
@@ -1892,6 +1900,8 @@ function ConfirmDialog({
   title: string;
   plot: PlotRowView;
   consequence?: string;
+  /** It stops or refuses something, so Confirm is red — as the menu item that opened it. */
+  ends?: boolean;
   fields: React.ReactNode;
   busy: boolean;
   onClose: () => void;
@@ -1901,7 +1911,7 @@ function ConfirmDialog({
     <Modal title={title} onClose={onClose}>
       <div className="rounded-xl border border-border/60 bg-secondary p-3 text-xs">
         <p className="font-semibold text-foreground">
-          {plot.project} · {plot.plotType.replaceAll("_", " ")} {plot.plotNumber}
+          {plot.plotNumber} · {PLOT_TYPE_LABEL[plot.plotType] ?? plot.plotType} · {plot.project}
         </p>
         {consequence && <p className="mt-1 text-muted-foreground">{consequence}</p>}
       </div>
@@ -1917,7 +1927,7 @@ function ConfirmDialog({
           <Button type="button" variant="outline" size="sm" onClick={onClose}>
             Back
           </Button>
-          <Button type="submit" size="sm" disabled={busy}>
+          <Button type="submit" size="sm" variant={ends ? "destructive" : "default"} disabled={busy}>
             {busy ? "Processing…" : "Confirm"}
           </Button>
         </div>
@@ -2041,14 +2051,14 @@ export function EditPlotDetailsDialog({
       {/* Modal spaces its children by 16px. Every block here was a child, so
           seven gaps cost more height than any single control on the form. One
           wrapper makes them one child, spaced by this. */}
-      <div className="space-y-2">
+      <div className="space-y-2.5">
       {/* No booked-Plot warning (owner, 2 Dec 2026): the MD's correction simply carries into the frozen Location Charge. */}
 
       {/* Plot No. and Type side by side, Width and Length under them (Type correctable, owner 2 Dec 2026). */}
       <div className="grid grid-cols-2 gap-2">
         <Field label="Plot No.">
           <Input
-            className="h-8"
+            className={inputClass}
             value={form.plotNumber}
             onChange={(e) => setForm({ ...form, plotNumber: e.target.value.toUpperCase() })}
           />
@@ -2056,7 +2066,7 @@ export function EditPlotDetailsDialog({
         <Field label="Type">
           <select
             aria-label="Plot Type"
-            className="h-8 w-full rounded-lg border border-input bg-card px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className={inputClass}
             value={form.plotType}
             onChange={(e) => setForm({ ...form, plotType: e.target.value })}
           >
@@ -2068,15 +2078,15 @@ export function EditPlotDetailsDialog({
       </div>
 
       {/* How the size is given (names: owner, 3 Dec 2026). */}
-      <div role="group" aria-label="How the size is given" className="inline-flex rounded-lg border border-input p-0.5 text-xs">
+      <div role="group" aria-label="How the size is given" className="grid grid-cols-3 rounded-xl border border-border bg-secondary p-1 text-xs">
         {([["SIZE", "Width x Length"], ["SIDES", "Irregular Sides"], ["AREA", "Area In SQFT"]] as const).map(([mode, label]) => (
           <button
             key={mode}
             type="button"
             aria-pressed={sizeMode === mode}
             onClick={() => setSizeMode(mode)}
-            className={`rounded-md px-3 py-1 transition-colors ${
-              sizeMode === mode ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+            className={`h-7 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:h-9 ${
+              sizeMode === mode ? "bg-card font-semibold shadow-sm" : "font-medium hover:bg-card/60"
             }`}
           >
             {label}
@@ -2089,7 +2099,7 @@ export function EditPlotDetailsDialog({
         <div className={`grid grid-cols-2 gap-2 ${sizeMode === "SIZE" ? "" : "invisible"}`}>
           <Field label="Width ft (Primary Road)">
             <Input
-              className="h-8"
+              className={inputClass}
               value={form.widthFt}
               placeholder="40'6&quot;"
               onChange={sizeChange(form.widthFt, (v) => setForm({ ...form, widthFt: v }))}
@@ -2097,7 +2107,7 @@ export function EditPlotDetailsDialog({
           </Field>
           <Field label="Length ft">
             <Input
-              className="h-8"
+              className={inputClass}
               value={form.lengthFt}
               placeholder="50'"
               onChange={sizeChange(form.lengthFt, (v) => setForm({ ...form, lengthFt: v }))}
@@ -2109,13 +2119,13 @@ export function EditPlotDetailsDialog({
           <SideBoxes
             sides={form.sides}
             onChange={(sides) => setForm({ ...form, sides })}
-            className="h-8 w-full min-w-0 rounded-lg border border-input bg-card px-1 text-center text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="h-9 w-full min-w-0 max-md:h-10 rounded-lg border border-input bg-card px-1 text-center text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
         </div>
         <div className={`grid grid-cols-2 gap-2 ${sizeMode === "AREA" ? "" : "invisible"}`}>
           <Field label="Area sq ft">
             <Input
-              className="h-8"
+              className={inputClass}
               inputMode="decimal"
               value={form.exactAreaSqFt}
               onChange={(e) => setForm({ ...form, exactAreaSqFt: e.target.value })}
@@ -2124,7 +2134,7 @@ export function EditPlotDetailsDialog({
           <Field label="Reason for the area">
             <RemarkSelect
               presets="plotAreaReason"
-              className="h-8"
+              className={inputClass}
               value={form.exactAreaReason}
               onChange={(v) => setForm({ ...form, exactAreaReason: v })}
             />
@@ -2132,9 +2142,7 @@ export function EditPlotDetailsDialog({
         </div>
       </div>
 
-      <p className="text-[11px] text-muted-foreground">
-        Boundaries
-      </p>
+      <p className="pt-1 text-sm font-semibold">Boundaries</p>
       {/* Two across at this width: four sides down one column spent four rows
           on four short controls, and the dialog has more width than height. */}
       <div className="grid gap-x-3 gap-y-1.5 sm:grid-cols-2">
@@ -2162,7 +2170,7 @@ export function EditPlotDetailsDialog({
       </div>
 
       <Field label="Reason — compulsory, kept in History">
-        <RemarkSelect presets="editPlot" className="h-8" value={reason} onChange={setReason} required />
+        <RemarkSelect presets="editPlot" className={inputClass} value={reason} onChange={setReason} required />
       </Field>
 
       <div className="flex justify-end gap-2">
@@ -2267,11 +2275,12 @@ export function PrepareInventoryForm({
       {/* ── Project selector + PLC bands ── */}
       <div className="space-y-3 pb-3 border-b border-border">
         <div className="flex items-center gap-3">
-          <label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground whitespace-nowrap w-16 shrink-0">
+          <label htmlFor="prepare-project" className="shrink-0 text-xs font-medium text-muted-foreground">
             Project
           </label>
           <select
-            className="flex-1 h-9 rounded-lg border border-border bg-card px-3 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring transition-colors"
+            id="prepare-project"
+            className="h-9 min-w-0 flex-1 rounded-lg border border-border bg-card px-3 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring transition-colors max-md:h-10"
             value={projectId}
             onChange={(e) => setProjectId(e.target.value)}
           >
@@ -2301,8 +2310,9 @@ export function PrepareInventoryForm({
 
       {/* ── Column header ──
           Sticky, because at row fifteen the question is which column this is. */}
+      {rows.length > 0 && (
       <div
-        className={`sticky top-0 z-10 hidden border-b border-border bg-background/95 px-3 pb-1 pt-2 backdrop-blur-sm lg:grid ${PREPARE_GRID} lg:gap-3`}
+        className={`sticky top-0 z-10 hidden border-b border-border bg-muted/95 px-3 pb-1.5 pt-2 backdrop-blur-sm lg:grid ${PREPARE_GRID} lg:gap-3`}
       >
         {/* One label per control, in the same track, so a heading sits directly
             above the thing it names. Area, PLC and Irregular used to share the
@@ -2310,12 +2320,13 @@ export function PrepareInventoryForm({
             instead — three names floating in a wide gap. */}
         {["Sr No", "Plot No.", "Type", "Dimensions (W × L ft)", "Area", "PLC", "Irregular"].map(
           (h) => (
-            <span key={h} className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+            <span key={h} className="whitespace-nowrap text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
               {h}
             </span>
           )
         )}
       </div>
+      )}
 
       {/* ── Plot rows ──
           No inner scroll box. Capping these at 58vh was right inside a dialog
@@ -2338,7 +2349,8 @@ export function PrepareInventoryForm({
               }`}
             >
               {/* ── Top line: plot details ── */}
-              <div className={`grid grid-cols-1 ${PREPARE_GRID} gap-3 items-center px-3 py-2 border-b border-border`}>
+              {/* Below lg it is three lines: Plot No. and Type (and remove), the size, then Area, PLC and Irregular. */}
+              <div className={`grid grid-cols-[1fr_1fr_2rem] ${PREPARE_GRID} gap-3 items-center px-3 py-2 border-b border-border max-lg:gap-2`}>
                 {/* Row serial */}
                 <span className="hidden lg:flex items-center justify-center text-[11px] font-bold tabular-nums text-muted-foreground select-none bg-secondary rounded h-6 w-6 border border-border">
                   {i + 1}
@@ -2346,7 +2358,7 @@ export function PrepareInventoryForm({
 
                 {/* Plot No. */}
                 <input
-                  className="h-8 w-full rounded-lg border border-border bg-muted px-2 text-xs font-bold text-foreground focus:outline-none focus:ring-1 focus:ring-ring focus:bg-card transition-colors"
+                  className="h-8 w-full rounded-lg border border-border bg-muted px-2 text-xs font-bold text-foreground max-md:h-10 focus:outline-none focus:ring-1 focus:ring-ring focus:bg-card transition-colors"
                   placeholder="Plot no."
                   value={row.plotNumber}
                   onChange={(e) => update(i, { plotNumber: e.target.value.toUpperCase() })}
@@ -2354,7 +2366,7 @@ export function PrepareInventoryForm({
 
                 {/* Type */}
                 <select
-                  className="h-8 w-full rounded-lg border border-border bg-muted px-2 text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-ring focus:bg-card transition-colors"
+                  className="h-8 w-full rounded-lg border border-border bg-muted px-2 text-xs font-medium text-foreground max-md:h-10 focus:outline-none focus:ring-1 focus:ring-ring focus:bg-card transition-colors"
                   value={row.plotType}
                   onChange={(e) => update(i, { plotType: e.target.value })}
                 >
@@ -2366,37 +2378,39 @@ export function PrepareInventoryForm({
                 {/* Dimensions — Width × Length, or for an Irregular Plot its five
                     sides N, E, S, W, Other, Other 2 (owner, 2 and 8 Dec 2026); the area follows
                     from them and can still be typed in the Area column. */}
+                <div className="min-w-0 max-lg:order-1 max-lg:col-span-3">
                 {row.irregular ? (
                   <SideBoxes
                     inline
                     sides={row.sides}
                     onChange={(sides) => update(i, { sides })}
-                    className="h-8 w-full min-w-0 rounded-lg border border-border bg-muted px-1 text-center text-[11px] text-foreground focus:outline-none focus:ring-1 focus:ring-ring focus:bg-card transition-colors"
+                    className="h-8 w-full min-w-0 max-md:h-10 rounded-lg border border-border bg-muted px-1 text-center text-[11px] text-foreground focus:outline-none focus:ring-1 focus:ring-ring focus:bg-card transition-colors"
                   />
                 ) : (
                 <div className="flex items-center gap-2">
                   <input
-                    className="h-8 w-full rounded-lg border border-border bg-muted px-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring focus:bg-card transition-colors"
+                    className="h-8 w-full rounded-lg border border-border bg-muted px-2 text-xs text-foreground max-md:h-10 focus:outline-none focus:ring-1 focus:ring-ring focus:bg-card transition-colors"
                     placeholder="Width (Primary Road)"
                     value={row.widthFt}
                     onChange={sizeChange(row.widthFt, (v) => update(i, { widthFt: v }))}
                   />
                   <span className="text-muted-foreground font-bold select-none">×</span>
                   <input
-                    className="h-8 w-full rounded-lg border border-border bg-muted px-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring focus:bg-card transition-colors"
+                    className="h-8 w-full rounded-lg border border-border bg-muted px-2 text-xs text-foreground max-md:h-10 focus:outline-none focus:ring-1 focus:ring-ring focus:bg-card transition-colors"
                     placeholder="Length"
                     value={row.lengthFt}
                     onChange={sizeChange(row.lengthFt, (v) => update(i, { lengthFt: v }))}
                   />
                 </div>
                 )}
+                </div>
 
                 {/* Area — plain figures, no box: these are read, not pressed.
                     The number carries the weight, the unit stays quiet beside
                     it, and an unfilled row says nothing rather than 0.00.
                     Irregular turns sq ft into a box: what is typed there is the
                     Plot's area, over Width × Length (owner, 18 Nov 2026). */}
-                <div className="flex items-baseline gap-2 tabular-nums">
+                <div className="flex items-baseline gap-2 tabular-nums max-lg:order-1 max-lg:col-span-3">
                   {[
                     { value: preview.areaSqFt, unit: "sq ft", title: "Area in Square Feet" },
                     { value: preview.areaSqYd, unit: "sq yd", title: "Area in Square Yards" },
@@ -2411,7 +2425,7 @@ export function PrepareInventoryForm({
                     >
                       {row.irregular && area.unit === "sq ft" ? (
                         <input
-                          className="h-7 w-full min-w-0 rounded-md border border-border bg-muted px-1.5 text-right text-xs font-semibold text-foreground focus:outline-none focus:ring-1 focus:ring-ring focus:bg-card transition-colors"
+                          className="h-7 w-full min-w-0 max-md:h-9 rounded-md border border-border bg-muted px-1.5 text-right text-xs font-semibold text-foreground focus:outline-none focus:ring-1 focus:ring-ring focus:bg-card transition-colors"
                           inputMode="decimal"
                           aria-label="Area in square feet"
                           placeholder={area.value === "—" ? "sq ft" : area.value}
@@ -2433,14 +2447,15 @@ export function PrepareInventoryForm({
                 </div>
 
                 {/* PLC */}
-                <span className="tabular-nums text-xs font-bold text-foreground bg-secondary border border-border px-2 py-0.5 rounded text-center">
+                <span className="tabular-nums text-xs font-bold text-foreground bg-secondary border border-border px-2 py-0.5 rounded text-center max-lg:order-1 max-lg:py-1.5">
+                  <span className="font-medium lg:hidden">PLC </span>
                   {preview.plc}
                 </span>
 
                 {/* Irregular */}
                 <label
                   title="Irregular plot — enter its sides (N, E, S, W, Other, Other 2); the area follows, or type its sq ft"
-                  className="flex cursor-pointer select-none items-center gap-1.5 rounded-lg border border-border bg-card px-2 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground has-[:checked]:border-primary/50 has-[:checked]:text-foreground"
+                  className="flex cursor-pointer select-none items-center gap-1.5 rounded-lg border border-border bg-card px-2 py-1 text-[11px] font-medium text-muted-foreground max-lg:order-1 max-lg:col-span-2 max-lg:py-1.5 transition-colors hover:text-foreground has-[:checked]:border-primary/50 has-[:checked]:text-foreground"
                 >
                   <input
                     type="checkbox"
@@ -2469,7 +2484,7 @@ export function PrepareInventoryForm({
                     <X className="h-3.5 w-3.5" />
                   </button>
                 ) : (
-                  <span aria-hidden className="hidden lg:block" />
+                  <span aria-hidden />
                 )}
               </div>
 
@@ -2502,40 +2517,30 @@ export function PrepareInventoryForm({
       </div>
 
       {/* ── Footer actions ── */}
-      <div className="flex flex-col gap-3 pt-3 border-t border-border">
+      <div className={`flex flex-col gap-3 ${rows.length > 0 ? "border-t border-border pt-3" : ""}`}>
 
         {/* Bulk-add bar */}
-        <div className="flex items-center gap-2 rounded-xl border border-border bg-muted px-3 py-2">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground whitespace-nowrap shrink-0">
-            Add plots
-          </span>
-          <div className="flex items-center gap-2 flex-1">
-            <div className="flex items-center gap-1">
-              <input
-                type="number"
-                min={1}
-                max={500}
-                className={`h-7 w-16 rounded-lg border border-border bg-card px-2 text-xs text-foreground tabular-nums focus:outline-none focus:ring-1 focus:ring-ring transition-colors ${NO_STEPPER}`}
-                onWheel={(e) => e.currentTarget.blur()}
-                value={bulkCount}
-                onChange={(e) => setBulkCount(e.target.value)}
-                title="Number of plots to add"
-              />
-              <span className="text-[11px] text-muted-foreground">plots</span>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={handleBulkAdd}
-            className="flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground hover:bg-secondary hover:border-border transition-colors shrink-0"
-          >
-            <Plus className="h-3.5 w-3.5" />
+        <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+          <label htmlFor="prepare-count">Add plots</label>
+          <input
+            id="prepare-count"
+            type="number"
+            min={1}
+            max={500}
+            className={`h-8 w-16 rounded-lg border border-border bg-card px-2 text-xs text-foreground tabular-nums focus:outline-none focus:ring-1 focus:ring-ring transition-colors max-md:h-10 ${NO_STEPPER}`}
+            onWheel={(e) => e.currentTarget.blur()}
+            value={bulkCount}
+            onChange={(e) => setBulkCount(e.target.value)}
+            title="Number of plots to add"
+          />
+          <Button type="button" variant="outline" size="sm" onClick={handleBulkAdd}>
+            <Plus className="mr-1 h-3.5 w-3.5" />
             Add {parseInt(bulkCount, 10) > 1 ? `${parseInt(bulkCount, 10)} plots` : "plot"}
-          </button>
+          </Button>
         </div>
 
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[10px] text-muted-foreground">
+          <span className="text-xs text-muted-foreground">
             {rows.length > 0 ? `${rows.length} plot${rows.length === 1 ? "" : "s"} in grid` : "No plots yet — add some above"}
           </span>
           <div className="flex items-center gap-2">
@@ -2582,7 +2587,7 @@ export function PrepareInventoryForm({
 
       </div>
 
-      <p className="text-[10px] text-muted-foreground text-right">Prepared {istDay(new Date())}.</p>
+      <p className="text-right text-[11px] text-muted-foreground">Prepared {formatIst(new Date())}.</p>
     </div>
   );
 }

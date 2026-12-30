@@ -2811,11 +2811,9 @@ export function BookingFormDialog({
     <Modal title={title} onClose={onClose}>
       {/* Owner 2 Nov — four groups in task order, split by a hairline: the
           Plot, who buys it, how it was sold, how it is paid. The actions stay
-          pinned to the dialog's foot however long the form runs. Customer's
-          heading is lifted to the other groups' style from here, because the
-          Hold form shares CustomerParties and keeps its own. */}
+          pinned to the dialog's foot however long the form runs. */}
       <form
-        className="space-y-4 [&_h3]:text-sm [&_h3]:normal-case [&_h3]:tracking-normal"
+        className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
           const f = new FormData(e.currentTarget);
@@ -3064,7 +3062,7 @@ function AddCustomerDialog({
   return (
     <Modal title={`Add Customer · ${row.bookingNumber ?? "Booking Request"} · ${row.project} ${row.plotNumber}`} onClose={onClose}>
       <form
-        className="space-y-4 [&_h3]:text-sm [&_h3]:normal-case [&_h3]:tracking-normal"
+        className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
           onSubmit(
@@ -3110,7 +3108,7 @@ export function CustomerParties({
   return (
         <section className="space-y-2.5 border-t border-border/60 pt-4">
           <div className="flex items-center justify-between">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <h3 className="text-sm font-semibold text-foreground">
               Customer
             </h3>
             {/* With several buyers the useful number is not the running total

@@ -563,7 +563,7 @@ export default async function PlotDetailPage({ params }: { params: Promise<{ plo
     return (
       <span className="block">
         <PersonLink personId={person.id} name={code ?? person.fullName} />
-        {code && <span className="block text-foreground">{person.fullName}</span>}
+        {code && <span className="block text-xs text-foreground">{person.fullName}</span>}
       </span>
     );
   };
@@ -621,7 +621,7 @@ export default async function PlotDetailPage({ params }: { params: Promise<{ plo
       who: (
         <span className="block">
           <PersonLink personId={r.member.person.id} name={r.member.memberId} as="member" />
-          <span className="block text-foreground">{r.member.person.fullName}</span>
+          <span className="block text-xs text-foreground">{r.member.person.fullName}</span>
         </span>
       ),
       outcome: (
@@ -794,7 +794,7 @@ export default async function PlotDetailPage({ params }: { params: Promise<{ plo
               )}
             </div>
 
-            <dl className="flex flex-wrap gap-x-10 gap-y-3">
+            <dl className="flex flex-wrap gap-x-10 gap-y-3 lg:border-l lg:border-border lg:pl-6">
               {/* One Size: the sides, then the area in all three units, moved up
                   from under the drawing (owner, 29 Oct 2026), two to a line at one
                   size and centred under one heading. An irregular Plot has no
@@ -841,10 +841,10 @@ export default async function PlotDetailPage({ params }: { params: Promise<{ plo
                       )}
                     </>
                   ) : (
-                    "—"
+                    "Not allocated"
                   )
                 }
-                hint={holder?.hint ?? "Not allocated"}
+                hint={holder?.hint}
               />
             </dl>
           </div>
@@ -908,10 +908,9 @@ export default async function PlotDetailPage({ params }: { params: Promise<{ plo
                 <p className="text-xs text-muted-foreground">{plcIssue}</p>
               )}
               {position && (
-                <p className="mt-3 border-t border-border/60 pt-3 text-xs">
-                  <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Position </span>
-                  <span className="font-semibold text-foreground">{position}</span>
-                </p>
+                <div className="mt-3 border-t border-border/50">
+                  <Row label="Position" value={position} />
+                </div>
               )}
               {/* The frozen figure is the one that counts (PLC spec §10.3); this
                   only says the rules have moved since it was frozen. */}
@@ -968,7 +967,7 @@ export default async function PlotDetailPage({ params }: { params: Promise<{ plo
           ) : (
             <MaybeMore count={deals.length - FIRST}>
               <div className="overflow-x-auto">
-                <table className="phone-list w-full min-w-[36rem] text-xs">
+                <table className="phone-list w-full min-w-[36rem] text-sm">
                   <thead className="border-b border-border/60">
                     <tr>
                       <th className={CTH}>Deal</th>

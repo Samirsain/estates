@@ -18,7 +18,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Field, Modal, ModalError } from "@/components/ui/modal";
+import { Field, Modal, ModalError, inputClass } from "@/components/ui/modal";
 import { RemarkSelect } from "@/components/ui/remark-select";
 import { useHashOpen } from "@/lib/hash-open";
 import { deletePlotAction, setRestrictionAction, updatePlotDetailsAction } from "../actions";
@@ -175,11 +175,11 @@ export default function PlotActions({
               </p>
             ) : (
               <Field label="Compulsory reason">
-                <RemarkSelect presets="deletePlot" className="h-8" value={reason} onChange={setReason} required />
+                <RemarkSelect presets="deletePlot" className={inputClass} value={reason} onChange={setReason} required />
               </Field>
             )}
             <div className="flex justify-end gap-2">
-              <Button variant="ghost" size="sm" onClick={() => setDeleting(false)}>
+              <Button variant="outline" size="sm" onClick={() => setDeleting(false)}>
                 Cancel
               </Button>
               {!deleteBlocker && (
@@ -203,16 +203,11 @@ export default function PlotActions({
           onClose={() => setTarget(null)}
         >
           <div className="space-y-3">
-            {notice && !notice.ok && (
-              <p className="rounded-xl border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-700">
-                {notice.text}
-              </p>
-            )}
             <Field label="Reason — compulsory, kept in History">
-              <RemarkSelect presets="plotRestriction" className="h-8" value={reason} onChange={setReason} required />
+              <RemarkSelect presets="plotRestriction" className={inputClass} value={reason} onChange={setReason} required />
             </Field>
             <div className="flex justify-end gap-2">
-              <Button variant="ghost" size="sm" onClick={() => setTarget(null)}>
+              <Button variant="outline" size="sm" onClick={() => setTarget(null)}>
                 Cancel
               </Button>
               <Button size="sm" onClick={saveRestriction} disabled={busy || reason.trim().length < 3}>

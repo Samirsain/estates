@@ -38,7 +38,7 @@ export default async function PrepareInventoryPage() {
         </Link>
 
         <header>
-          <h1 className="text-xl font-bold tracking-tight">Prepare Inventory</h1>
+          <h1 className="text-2xl font-bold tracking-tight">Prepare Inventory</h1>
         </header>
 
         <PrepareInventoryClient
