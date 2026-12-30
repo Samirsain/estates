@@ -559,6 +559,191 @@ export async function setMemberStatus(args: {
   );
 }
 
+/** What a Member has done as a Member, named for the refusal. Any one of these keeps the Member. */
+export const MEMBER_LINKS = {
+  invitedMembers: "invited Member",
+  sourcedEnquiries: "Enquiry",
+  holdRequests: "Hold Request",
+  introducedCustomers: "introduced Customer",
+  royaltyLinkedCustomers: "Royalty Customer",
+  royaltyAwards: "Royalty Points entry",
+  tokenLedger: "Royalty Points entry",
+  tokenRedemptions: "Royalty Points entry",
+  tripCredits: "Reward credit",
+  referenceCreditsGiven: "Reward credit",
+  tripBuckets: "Reward credit",
+  tripRewards: "Reward credit",
+} as const;
+
+/** The same, held on the Person behind the Member. */
+export const MEMBER_PERSON_LINKS = {
+  soldBookings: "sold Booking",
+  sourcedHolds: "Hold",
+  commissions: "Commission",
+  recoveries: "Recovery",
+  acquisitionsArranged: "Buyback or Resale deal",
+  landInquiriesSourced: "Land Inquiry",
+  mergeRequestsAsSurvivor: "Person Merge",
+  mergeRequestsAsMerged: "Person Merge",
+  mergedPersons: "Person Merge",
+  staffConflictReviews: "Staff Review",
+  circumventionReviews: "Recovery Review",
+} as const;
+
+/**
+ * What the Person has as a buyer, a seller or staff. It stays with their
+ * Customer profile or staff account, so it stops the delete only when the
+ * Person has neither and would go too.
+ */
+export const PERSON_OWN_LINKS = {
+  primaryBookings: "Booking",
+  bookingParties: "Booking",
+  enquiries: "Enquiry",
+  holds: "Hold",
+  holdParties: "Hold",
+  holdRequests: "Hold Request",
+  acquisitionsAsSeller: "Buyback or Resale deal",
+  declaredRelatives: "Staff relative",
+  relativeOfStaff: "Staff relative",
+} as const;
+
+const countOf = (links: Record<string, string>) => ({
+  select: Object.fromEntries(Object.keys(links).map((k) => [k, true])),
+});
+
+/**
+ * Why this Member cannot be deleted, or null when they can. Only a Member with
+ * no work behind them may go — one added by mistake, twice or as a test. Many
+ * of these links would be blanked by the database rather than refused (a
+ * Booking's Sold By, an Enquiry's source), so they are counted here first.
+ */
+export async function memberDeleteBlocker(client: Tx, memberProfileId: string): Promise<string | null> {
+  const member = await client.memberProfile.findUnique({
+    where: { id: memberProfileId },
+    select: {
+      personId: true,
+      _count: countOf(MEMBER_LINKS),
+      person: {
+        select: {
+          customerProfile: { select: { id: true } },
+          staffAccount: { select: { id: true } },
+          _count: countOf({ ...MEMBER_PERSON_LINKS, ...PERSON_OWN_LINKS }),
+        },
+      },
+    },
+  });
+  if (!member) return null;
+  const { person, personId } = member;
+  const staysOnFile = !!(person.customerProfile || person.staffAccount);
+
+  const used = new Map<string, number>();
+  const add = (label: string, n: number) => n > 0 && used.set(label, (used.get(label) ?? 0) + n);
+  const addAll = (links: Record<string, string>, counts: unknown) => {
+    for (const [k, label] of Object.entries(links)) add(label, (counts as Record<string, number>)[k]);
+  };
+  addAll(MEMBER_LINKS, member._count);
+  addAll(MEMBER_PERSON_LINKS, person._count);
+  if (!staysOnFile) addAll(PERSON_OWN_LINKS, person._count);
+
+  // These name the Person by a plain id, which no foreign key would protect.
+  const [soldByCorrections, customerChanges, boughtAsMember] = await Promise.all([
+    client.soldByCorrection.count({ where: { OR: [{ fromSoldByPersonId: personId }, { toSoldByPersonId: personId }] } }),
+    staysOnFile
+      ? 0
+      : client.primaryCustomerChange.count({ where: { OR: [{ fromPersonId: personId }, { toPersonId: personId }] } }),
+    // AC-01 — a purchase filed as a Member's own keeps saying so.
+    staysOnFile
+      ? client.booking.count({ where: { primaryPersonId: personId, originalClassification: "MEMBER" } })
+      : 0,
+  ]);
+  add("Sold By correction", soldByCorrections);
+  add("Customer change", customerChanges);
+  add("own Booking", boughtAsMember);
+
+  if (used.size === 0) return null;
+  const list = [...used].map(([label, n]) => `${n} ${n === 1 ? label : plural(label)}`);
+  return `Cannot delete: this Member has ${list.join(", ")} on record.`;
+}
+
+const plural = (label: string) => (label.endsWith("y") ? `${label.slice(0, -1)}ies` : `${label}s`);
+
+/**
+ * Owner, 30 Dec 2026 — MD deletes a Member for good. The Person goes too, with
+ * their Aadhaar, PAN and bank details, unless they are also a Customer or
+ * staff: then only the membership goes. The audit row keeps who it was and why,
+ * and the Member ID is never given to anyone else (nextReference).
+ */
+export async function deleteMember(args: {
+  idempotencyKey: string;
+  actorRef: string;
+  actorRole: string;
+  memberProfileId: string;
+  reason: string;
+}) {
+  if (!args.reason.trim()) blocked("A compulsory reason is required to delete a Member.");
+
+  return runCommand(
+    {
+      idempotencyKey: args.idempotencyKey,
+      operation: "MEMBER_DELETE",
+      actorRef: args.actorRef,
+      actorRole: args.actorRole,
+      payload: { memberProfileId: args.memberProfileId, reason: args.reason },
+    },
+    async (tx) => {
+      await requireTick(tx, args.actorRef, args.actorRole, "MEMBER_DELETE");
+      const member = await tx.memberProfile.findUnique({
+        where: { id: args.memberProfileId },
+        include: { person: { include: { customerProfile: true, staffAccount: { select: { id: true } } } } },
+      });
+      if (!member) blocked("This Member has already been deleted.");
+      const { person } = member;
+
+      // Locked before the count: a Booking or Enquiry naming this Member at the
+      // same moment either lands first and is counted, or finds nobody to name.
+      await tx.$queryRaw`SELECT id FROM "Person" WHERE id = ${person.id} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM "MemberProfile" WHERE id = ${member.id} FOR UPDATE`;
+      const blocker = await memberDeleteBlocker(tx, member.id);
+      if (blocker) blocked(blocker);
+
+      const personGoes = !person.customerProfile && !person.staffAccount;
+
+      // Open work about them has nobody left to be about. A repeating task
+      // would raise its next one as it closes, so it stops repeating first.
+      const kinds = ["Member", "MemberProfile"].map((recordKind) => ({ recordKind, recordId: member.id }));
+      if (personGoes) kinds.push({ recordKind: "Person", recordId: person.id });
+      await tx.task.updateMany({ where: { OR: kinds, status: "PENDING" }, data: { recurrence: "NONE" } });
+      for (const { recordKind, recordId } of kinds) {
+        await closeTasksFor(tx, recordKind, recordId, args.actorRef, `Member ${member.memberId} deleted.`);
+      }
+
+      await tx.memberProfile.delete({ where: { id: member.id } }); // Terms acceptances cascade
+      if (personGoes) {
+        await tx.bankDetail.deleteMany({ where: { personId: person.id } });
+        await tx.person.delete({ where: { id: person.id } });
+      }
+
+      return {
+        result: { memberId: member.memberId },
+        audit: {
+          entity: "MemberProfile",
+          entityId: member.id,
+          action: "MEMBER_DELETED",
+          reason: args.reason,
+          before: {
+            memberId: member.memberId,
+            fullName: person.fullName,
+            city: person.city,
+            status: member.status,
+            activationDate: member.activationDate?.toISOString() ?? null,
+            customerIdKept: person.customerProfile?.customerId ?? null,
+          },
+        },
+      };
+    }
+  );
+}
+
 /**
  * prd-complete §19.5 — Not Applicable always states why, Registered carries the
  * Registration Number, and Pending or Expired may hold commission. Changing the

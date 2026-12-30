@@ -23,6 +23,7 @@ import { MemberDialog, ReraFields } from "../members-client";
 import { InviterDialog } from "./trip-section";
 import { correctInviterAction } from "../trip-actions";
 import {
+  deleteMemberAction,
   setCommissionHoldAction,
   setMemberStatusAction,
   updateMemberReraAction,
@@ -49,6 +50,7 @@ type Dialog =
   | { kind: "HOLD"; hold: boolean }
   | { kind: "RERA" }
   | { kind: "INVITER" }
+  | { kind: "DELETE" }
   | null;
 
 export function MemberActions({
@@ -56,11 +58,20 @@ export function MemberActions({
   canActivate,
   canDeactivate,
   canCorrectInviter,
+  canDelete,
+  deleteBlocker,
+  customerIdKept,
 }: {
   member: MemberActionsView;
   canActivate: boolean;
   canDeactivate: boolean;
   canCorrectInviter: boolean;
+  /** MD alone deletes a Member for good (owner, 30 Dec 2026). */
+  canDelete: boolean;
+  /** Why Delete is refused (something is on record), or null when they may go. */
+  deleteBlocker: string | null;
+  /** The same Person's Customer ID, which stays when the Member goes. */
+  customerIdKept: string | null;
 }) {
   const router = useRouter();
   const [dialog, setDialog] = React.useState<Dialog>(null);
@@ -75,7 +86,7 @@ export function MemberActions({
   // Nothing in the menu is available to a reader, so the trigger is not either.
   if (!canDeactivate && !canActivate && !canCorrectInviter) return null;
 
-  async function run(action: () => Promise<ActionResult>) {
+  async function run(action: () => Promise<ActionResult>, after = () => router.refresh()) {
     if (busy) return;
     setBusy(true);
     setNotice(null);
@@ -91,7 +102,7 @@ export function MemberActions({
     );
     if (result.ok) {
       setDialog(null);
-      router.refresh();
+      after();
     }
   }
 
@@ -134,6 +145,14 @@ export function MemberActions({
                 {active ? "Deactivate Member" : "Reactivate Member"}
               </DropdownMenuItem>
             )}
+            {canDelete && (
+              <DropdownMenuItem
+                onSelect={() => setDialog({ kind: "DELETE" })}
+                className="text-red-700 focus:text-red-700"
+              >
+                Delete Member
+              </DropdownMenuItem>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
 
@@ -165,6 +184,42 @@ export function MemberActions({
           }
         />
       )}
+
+      {dialog?.kind === "DELETE" &&
+        (deleteBlocker ? (
+          <Modal title={`Delete ${member.memberId}?`} onClose={() => setDialog(null)}>
+            <p className="rounded-xl border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-700">
+              {deleteBlocker}
+              {active && " Use Deactivate Member instead."}
+            </p>
+            <div className="flex justify-end">
+              <Button variant="outline" size="sm" onClick={() => setDialog(null)}>
+                Back
+              </Button>
+            </div>
+          </Modal>
+        ) : (
+          <MemberDialog
+            title={`Delete ${member.memberId}?`}
+            presets="deleteMember"
+            deleteLabel="Delete Member"
+            row={member}
+            consequence={
+              customerIdKept
+                ? `Deleted for good. Customer ${customerIdKept} stays.`
+                : "Deleted for good, with Aadhaar, PAN and bank details."
+            }
+            busy={busy}
+            onClose={() => setDialog(null)}
+            // The page goes with the Member, so back to the list.
+            onSubmit={(f) =>
+              run(
+                () => deleteMemberAction(member.id, String(f.get("reason")), newKey()),
+                () => router.replace("/members")
+              )
+            }
+          />
+        ))}
 
       {dialog?.kind === "INVITER" && (
         <InviterDialog

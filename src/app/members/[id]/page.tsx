@@ -36,6 +36,7 @@ import { MemberActions } from "./member-actions";
 import { AddTaskButton } from "./add-task-button";
 import RoyaltyTokens from "./royalty-tokens";
 import { memberTokenView } from "@/lib/services/royalty-service";
+import { memberDeleteBlocker } from "@/lib/services/network-service";
 import TripSection from "./trip-section";
 import { PayoutCell } from "./payout-button";
 import { tripProgrammes } from "@/lib/trip-view";
@@ -256,6 +257,7 @@ export default async function MemberDetailPage({
     referenceWins,
     openRecoveries,
     recoveryReviews,
+    deleteBlocker,
   ] = await Promise.all([
     db.commissionRecord.findMany({
       where: {
@@ -385,6 +387,8 @@ export default async function MemberDetailPage({
     }),
     db.recovery.findMany({ where: { personId, status: "OUTSTANDING" }, orderBy: { dueOn: "asc" } }),
     reviewRows(personId),
+    // Only MD sees Delete Member, so only MD pays for the count.
+    can(actor.role, "MEMBER_DELETE", actor.extraPermissions) ? memberDeleteBlocker(db, id) : null,
   ]);
 
   // Royalty Customers shows only those who acted after their first purchase:
@@ -910,6 +914,9 @@ export default async function MemberDetailPage({
               canActivate={canManage}
               canDeactivate={canDeactivate}
               canCorrectInviter={actor.role === "MD"}
+              canDelete={may("MEMBER_DELETE")}
+              deleteBlocker={deleteBlocker}
+              customerIdKept={member.person.customerProfile?.customerId ?? null}
             />
             {can(actor.role, "PERSON_DETAILS_EDIT", actor.extraPermissions) && (
               <PersonDetailsEditor

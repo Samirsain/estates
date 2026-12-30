@@ -200,6 +200,7 @@ assert.ok(can("CRM", "PROJECT_SETUP", ["PROJECT_SETUP"]) && can("CRM", "PLOT_SET
 assert.ok(!can("CRM", "PLOT_EDIT", ["PLOT_SETUP"]) && can("CRM", "PLOT_EDIT", ["PLOT_EDIT"]), "Prepare Inventory does not open Edit Plot");
 assert.ok(!can("CRM", "PROJECT_RELEASE", ["PROJECT_RELEASE"]) && !can("CRM", "PLOT_DELETE", ["PLOT_DELETE"]), "release and delete stay MD");
 assert.ok(can("MD", "PROJECT_RELEASE", []) && can("MD", "PLOT_DELETE", []), "MD releases and deletes");
+assert.ok(can("MD", "MEMBER_DELETE", []) && !can("CRM", "MEMBER_DELETE", ["MEMBER_DELETE"]), "only MD deletes a Member");
 
 assert.throws(() => assertDifferentActor("STF-1", "STF-1"), /different staff accounts/);
 assert.doesNotThrow(() => assertDifferentActor("STF-1", "STF-2"));

@@ -19,6 +19,7 @@ import { cleanMemberBusiness, type MemberBusinessInput } from "@/lib/domain/memb
 import { isValidEmail } from "@/lib/domain/land-inquiry";
 import {
   activateMember,
+  deleteMember,
   setMemberStatus,
   updateMemberRera,
 } from "@/lib/services/network-service";
@@ -144,6 +145,25 @@ export async function setMemberStatusAction(
         ? "Reactivated. Unpaid commission eligibility has been rechecked."
         : "Deactivated. Every unpaid commission is On Hold — Member Deactivated. Paid records stay historical.",
     };
+  } catch (error) {
+    return toResult(error);
+  }
+}
+
+/** Owner, 30 Dec 2026 — MD deletes a Member with no work behind them, for good. */
+export async function deleteMemberAction(memberProfileId: string, reason: string, key: string): Promise<ActionResult> {
+  const actor = await requireStaff("MEMBER_DELETE");
+  try {
+    const result = await deleteMember({
+      idempotencyKey: key,
+      actorRef: actor.staffAccountId,
+      actorRole: actor.role,
+      memberProfileId,
+      reason,
+    });
+    refresh();
+    revalidatePath("/customers");
+    return { ok: true, message: `${result.memberId} deleted.` };
   } catch (error) {
     return toResult(error);
   }

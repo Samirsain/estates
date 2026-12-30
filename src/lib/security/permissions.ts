@@ -15,6 +15,8 @@ export type Action =
   | "ROLE_PERMISSION_MANAGE"
   | "MEMBER_ACTIVATE"
   | "MEMBER_DEACTIVATE"
+  // Deleting a Member for good is MD's alone, like PLOT_DELETE (30 Dec 2026).
+  | "MEMBER_DELETE"
   | "PERSON_MERGE"
   // A Customer or Member is often taken down as a name and a number and
   // nothing else. Filling the rest in later is ordinary desk work, so CRM
@@ -176,7 +178,7 @@ const FULL_ACCESS: readonly Role[] = ["MD"];
 /**
  * No tick reaches these, so the permission screen hides them. Making and
  * editing Projects and Plots are ticks (owner, 24 Nov 2026; MD's alone since
- * 16 Oct), but releasing a Project and deleting a Plot stay MD's. Administration
+ * 16 Oct), but releasing a Project and deleting a Plot or a Member stay MD's. Administration
  * is MD's menu, so staff, permission and merge work stays there — a tick would
  * open nothing and would let one account hand itself more. The last two are
  * never checked outside MD's own paths, so a tick for them would do nothing.
@@ -184,6 +186,7 @@ const FULL_ACCESS: readonly Role[] = ["MD"];
 export const MD_ONLY_ACTIONS: readonly Action[] = [
   "PROJECT_RELEASE",
   "PLOT_DELETE",
+  "MEMBER_DELETE",
   "STAFF_MANAGE",
   "STAFF_EMERGENCY_DISABLE",
   "ROLE_PERMISSION_MANAGE",
@@ -378,7 +381,7 @@ export const ACTION_GROUPS = [
   },
   {
     group: "Members and customers",
-    actions: ["MEMBER_ACTIVATE", "MEMBER_DEACTIVATE", "PERSON_DETAILS_EDIT", "MOBILE_FULL_VIEW", "PERSON_MERGE"],
+    actions: ["MEMBER_ACTIVATE", "MEMBER_DEACTIVATE", "MEMBER_DELETE", "PERSON_DETAILS_EDIT", "MOBILE_FULL_VIEW", "PERSON_MERGE"],
   },
   {
     group: "Tasks and reports",
@@ -437,6 +440,7 @@ export const ACTION_LABELS: Record<Action, string> = {
   BUYING_COMMISSION_RECORD: "Record commission on a buyback",
   MEMBER_ACTIVATE: "Add Members and edit their details",
   MEMBER_DEACTIVATE: "Turn a Member off",
+  MEMBER_DELETE: "Delete a Member",
   PERSON_DETAILS_EDIT: "Edit a customer's or member's details",
   MOBILE_FULL_VIEW: "See full mobile numbers",
   PERSON_MERGE: "Join two records of the same person",

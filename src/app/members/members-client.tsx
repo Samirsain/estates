@@ -774,13 +774,16 @@ export function MemberDialog({
   consequence,
   presets,
   kind,
+  deleteLabel,
   busy,
   onClose,
   onSubmit,
 }: {
   title: string;
   presets: RemarkPresetKey;
-  kind: string;
+  kind?: string;
+  /** Given, the Confirm button is red and says this instead. */
+  deleteLabel?: string;
   row: { memberId: string; name: string };
   /** Left out, the box shows the Member alone. */
   consequence?: string;
@@ -810,8 +813,8 @@ export function MemberDialog({
           <Button type="button" variant="outline" size="sm" onClick={onClose}>
             Back
           </Button>
-          <Button type="submit" size="sm" disabled={busy}>
-            {busy ? "Processing…" : "Confirm"}
+          <Button type="submit" size="sm" variant={deleteLabel ? "destructive" : "default"} disabled={busy}>
+            {busy ? "Processing…" : (deleteLabel ?? "Confirm")}
           </Button>
         </div>
       </form>

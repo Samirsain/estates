@@ -221,7 +221,8 @@ const SERIES = {
   BookingRequest: { table: "Booking", column: "requestNo" },
   BookingNumber: { table: "Booking", column: "bookingNumber", dash: false, width: 4 },
   Customer: { table: "CustomerProfile", column: "customerId", dash: false, width: 4 },
-  Member: { table: "MemberProfile", column: "memberId", dash: false, width: 4 },
+  // A deleted Member's ID is never handed to someone else: its audit row still holds it.
+  Member: { table: "MemberProfile", column: "memberId", dash: false, width: 4, deletedAction: "MEMBER_DELETED" },
   Acquisition: { table: "Acquisition", column: "acquisitionNo" },
   Recovery: { table: "Recovery", column: "recoveryNo" },
   PotentialInvestor: { table: "PotentialInvestor", column: "investorNo" },
@@ -235,8 +236,14 @@ export async function nextReference(
   prefix: string,
   series: keyof typeof SERIES,
 ): Promise<string> {
-  const entry: { table: string; column: string; sequence?: string; dash?: boolean; width?: number } =
-    SERIES[series];
+  const entry: {
+    table: string;
+    column: string;
+    sequence?: string;
+    dash?: boolean;
+    width?: number;
+    deletedAction?: string;
+  } = SERIES[series];
   const { table, column } = entry;
   const head = entry.dash === false ? prefix : `${prefix}-`;
   const width = entry.width ?? 6;
@@ -260,7 +267,18 @@ export async function nextReference(
     `${head}%`,
   );
 
-  const next = Number(rows[0]?.max ?? 0) + 1;
+  const deleted = entry.deletedAction
+    ? await tx.$queryRawUnsafe<Array<{ max: number | null }>>(
+        `SELECT MAX(CAST(substring("beforeMasked"->>'${column}' FROM '[0-9]+$') AS INTEGER)) AS max
+           FROM "AuditEvent"
+          WHERE "entity" = $1 AND "action" = $2 AND "beforeMasked"->>'${column}' LIKE $3`,
+        table,
+        entry.deletedAction,
+        `${head}%`,
+      )
+    : [];
+
+  const next = Math.max(Number(rows[0]?.max ?? 0), Number(deleted[0]?.max ?? 0)) + 1;
   if (!Number.isFinite(next)) throw new Error(`Cannot continue the ${prefix} series.`);
   return `${head}${String(next).padStart(width, "0")}`;
 }

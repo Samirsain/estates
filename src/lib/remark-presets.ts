@@ -301,6 +301,7 @@ export const REMARK_PRESETS = {
   ],
   deleteStaff: ["Left the company", "Account created by mistake", "Duplicate account"],
   deletePlot: ["Plot created by mistake", "Wrong Plot number", "Duplicate Plot"],
+  deleteMember: ["Member added by mistake", "Duplicate Member", "Test entry"],
   resetStaffPassword: [
     "Forgot password, verified by phone",
     "Locked after wrong tries",
