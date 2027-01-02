@@ -58,3 +58,25 @@ export const shareRoom = (rows: readonly ShareRow[], index: number): number =>
 
 export const capShare = (rows: readonly ShareRow[], index: number, typed: string): string =>
   capPercent(shares(rows), index, typed);
+
+/**
+ * Typing one buyer's share fills the last buyer with what is left, as the
+ * payment schedule does: of two buyers only one figure is ever typed. The last
+ * row itself is typed as it is, capped at what the others leave.
+ */
+export function fillShares<T extends ShareRow>(rows: readonly T[], index: number, typed: string): T[] {
+  const last = rows.length - 1;
+  const out = rows.map((r, i) => (i === last && index !== last ? { ...r, sharePercent: "" } : { ...r }));
+  out[index].sharePercent = capShare(out, index, typed);
+  if (index !== last) out[last].sharePercent = String(shareRoom(out, last));
+  return out;
+}
+
+/** Equal shares to four places; the last buyer carries the rounding, so three make exactly 100. */
+export function splitEqually<T extends ShareRow>(rows: readonly T[]): T[] {
+  const each = Math.floor(1_000_000 / rows.length) / 10_000;
+  return rows.map((r, i) => ({
+    ...r,
+    sharePercent: String(i === rows.length - 1 ? round4(100 - each * (rows.length - 1)) : each),
+  }));
+}

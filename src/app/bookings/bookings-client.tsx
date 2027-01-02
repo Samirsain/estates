@@ -42,7 +42,7 @@ import { CityInput } from "@/components/city-input";
 import { AADHAAR_INPUT, MOBILE_INPUT, PAN_INPUT } from "@/components/ui/field-formats";
 import { Field, Modal, ModalError, inputClass } from "@/components/ui/modal";
 import { PersonPicker, personLabel } from "@/components/person-picker";
-import { capShare, round2, round4, shareRoom, shareSum } from "@/lib/domain/shares";
+import { capShare, fillShares, round2, round4, shareRoom, shareSum, splitEqually } from "@/lib/domain/shares";
 import {
   addDays,
   fillDatesForward,
@@ -1018,7 +1018,8 @@ export default function BookingsClient({
 
       {dialog?.kind === "NEW" && (
         <BookingFormDialog
-          title="Start Booking Request"
+          title="Start Booking"
+          role={role}
           initialPlotId={dialog.plotId}
           initialPersonId={dialog.personId}
           bookable={bookable}
@@ -1033,6 +1034,7 @@ export default function BookingsClient({
       {dialog?.kind === "REVISE" && detail?.id === dialog.row.id && (
         <BookingFormDialog
           title={`Send a corrected request — ${dialog.row.project} ${dialog.row.plotNumber}`}
+          role={role}
           initial={{
             bookingDate: dialog.row.bookingDate.slice(0, 10),
             soldByType: dialog.row.soldByType as FormOut["soldByType"],
@@ -2733,8 +2735,46 @@ export type FormOut = {
   reason?: string;
 };
 
+/** One question answered by a tap — the Review dialog's Approve / Reject control, for any short list. */
+function Choice<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  className = "",
+}: {
+  label: string;
+  value: T;
+  options: readonly (readonly [T, string])[];
+  onChange: (value: T) => void;
+  className?: string;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className={`grid auto-cols-fr grid-flow-col rounded-xl border border-border bg-secondary p-1 text-xs ${className}`}
+    >
+      {options.map(([key, text]) => (
+        <button
+          key={key}
+          type="button"
+          aria-pressed={value === key}
+          onClick={() => value !== key && onChange(key)}
+          className={`h-8 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:h-10 ${
+            value === key ? "bg-card font-semibold shadow-sm" : "font-medium hover:bg-card/60"
+          }`}
+        >
+          {text}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function BookingFormDialog({
   title,
+  role,
   initialPlotId,
   initialPersonId,
   initial: start,
@@ -2748,6 +2788,8 @@ export function BookingFormDialog({
   onSubmit,
 }: {
   title: string;
+  /** The MD's own booking needs no approval, so the button says what happens next. */
+  role: StaffRole;
   bookable: BookableView[];
   people: PersonView[];
   members: MemberView[];
@@ -2778,24 +2820,31 @@ export function BookingFormDialog({
   const [projectId, setProjectId] = React.useState(initial?.projectId ?? "");
   const [plotId, setPlotId] = React.useState(initialPlotId ?? "");
   const [bookingDate, setBookingDate] = React.useState(start?.bookingDate ?? today);
-  const [soldByType, setSoldByType] = React.useState<FormOut["soldByType"]>(start?.soldByType ?? "THREE_PERCENT_CLUB");
+  // Opens on Member, who sells nearly every Plot, and asks which one. It opened
+  // on 3% Club, which asks nothing: left alone, no Member was credited.
+  const [soldByType, setSoldByType] = React.useState<FormOut["soldByType"]>(start?.soldByType ?? "MEMBER");
   // The first row is the Primary Customer, always. There is no role to choose:
   // an Additional Customer is what the button underneath adds.
-  // A held Plot opens on the Hold's own buyers — the server refuses any other
+  // A held Plot takes the Hold's own buyers — the server refuses any other
   // Primary — so a Hold taken for three is not retyped at the Booking.
-  const [parties, setParties] = React.useState<PartyInput[]>(
-    start?.parties.length
-      ? start.parties
-      : initial?.holdParties.length
-        ? initial.holdParties
-        : [{ personId: initialPersonId ?? initial?.holdPersonId ?? "", role: "PRIMARY", sharePercent: "" }]
-  );
-  // Opens blank rather than at 100: a schedule is nearly always staged, and a
-  // pre-filled 100 has to be cleared before the second instalment can take
-  // anything — the cap in fillForward leaves it nothing otherwise.
+  const buyersFor = (p?: BookableView): PartyInput[] =>
+    p?.holdParties.length
+      ? p.holdParties
+      : [{ personId: (p?.holdId ? p.holdPersonId : initialPersonId) ?? "", role: "PRIMARY", sharePercent: "" }];
+  const [parties, setParties] = React.useState<PartyInput[]>(start?.parties.length ? start.parties : buyersFor(initial));
+  // Two blank instalments: the first is typed and the last fills itself
+  // (fillForward). Full payment is one tap and one date, and keeps what was
+  // typed here for a tap back.
   const [schedule, setSchedule] = React.useState<ScheduleRowInput[]>(
-    start?.schedule.length ? start.schedule : [{ seq: 1, percent: "", dueDate: today }]
+    start?.schedule.length
+      ? start.schedule
+      : [
+          { seq: 1, percent: "", dueDate: today },
+          { seq: 2, percent: "", dueDate: addDays(today, 30) },
+        ]
   );
+  const [payFull, setPayFull] = React.useState(start?.schedule.length === 1);
+  const [fullDue, setFullDue] = React.useState(start?.schedule[0]?.dueDate ?? today);
   // CR-029 — booked under a Member before the Customer is known. A revised
   // request sent without buyers opens the same way.
   const [noCustomer, setNoCustomer] = React.useState(Boolean(start && start.parties.length === 0));
@@ -2803,9 +2852,22 @@ export function BookingFormDialog({
   const projects = Array.from(
     new Map(bookable.map((p) => [p.projectId, p.projectName])).entries()
   ).sort((a, b) => a[1].localeCompare(b[1]));
-  const projectPlots = bookable.filter((p) => p.projectId === projectId);
+  // 2 before 10: as text, Plot 100 came before Plot 11.
+  const projectPlots = bookable
+    .filter((p) => p.projectId === projectId)
+    .sort((a, b) => a.plotNumber.localeCompare(b.plotNumber, undefined, { numeric: true }));
   const plot = bookable.find((p) => p.id === plotId);
-  const shareTotal = shareSum(parties);
+
+  function choosePlot(id: string) {
+    const next = bookable.find((p) => p.id === id);
+    // Onto a held Plot, or off one, the buyers change with it. Between two
+    // Available Plots, what was typed stays.
+    if (next?.holdId || plot?.holdId) {
+      setParties(buyersFor(next));
+      setNoCustomer(false);
+    }
+    setPlotId(id);
+  }
 
   return (
     <Modal title={title} onClose={onClose}>
@@ -2836,7 +2898,7 @@ export function BookingFormDialog({
             bookingDate,
             bookingDateReason: String(f.get("bookingDateReason") ?? ""),
             remark: "",
-            schedule,
+            schedule: payFull ? [{ seq: 1, percent: "100", dueDate: fullDue }] : schedule,
             reason: String(f.get("reason") ?? ""),
           });
         }}
@@ -2864,7 +2926,7 @@ export function BookingFormDialog({
                 value={projectId}
                 onChange={(e) => {
                   setProjectId(e.target.value);
-                  setPlotId("");
+                  choosePlot("");
                 }}
               >
                 <option value="" disabled>
@@ -2878,13 +2940,13 @@ export function BookingFormDialog({
               </select>
             </Field>
 
-            <Field label="Plot — Available or Hold">
+            <Field label="Plot">
               <select
                 className={inputClass}
                 required
                 disabled={!projectId}
                 value={plotId}
-                onChange={(e) => setPlotId(e.target.value)}
+                onChange={(e) => choosePlot(e.target.value)}
               >
                 <option value="" disabled>
                   {projectId ? "Select a Plot" : "Select a Project first"}
@@ -2892,6 +2954,7 @@ export function BookingFormDialog({
                 {projectPlots.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.plotNumber} · {humanise(p.plotType)}
+                    {p.holdId ? " · On Hold" : ""}
                   </option>
                 ))}
               </select>
@@ -2900,118 +2963,130 @@ export function BookingFormDialog({
         )}
 
         {plot && (
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-xl border border-border/60 bg-secondary/60 px-3 py-2 text-xs">
-            <dt className="text-muted-foreground">Status</dt>
-            <dd className="text-right font-medium">
-              {plot.holdPersonName
-                ? `On Hold for ${plot.holdPersonName}`
-                : humanise(plot.status)}
-            </dd>
-            <dt className="text-muted-foreground">Size (W × L)</dt>
-            <dd className="text-right tabular-nums font-medium">
-              {formatPlotSize(plot.widthFt, plot.lengthFt)
-                ? `${formatPlotSize(plot.widthFt, plot.lengthFt)} (${formatQuantity(plot.areaSqFt)} sq ft)`
-                : `${formatQuantity(plot.areaSqFt)} sq ft · ${formatQuantity(plot.areaSqYd)} sq yd`}
-            </dd>
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-xl border border-border/60 bg-secondary/60 px-3 py-2 text-xs sm:grid-cols-3">
+            <div>
+              <dt className="text-[11px] text-muted-foreground">Size (W × L)</dt>
+              <dd className="font-medium tabular-nums">
+                {formatPlotSize(plot.widthFt, plot.lengthFt)
+                  ? `${formatPlotSize(plot.widthFt, plot.lengthFt)} (${formatQuantity(plot.areaSqFt)} sq ft)`
+                  : `${formatQuantity(plot.areaSqFt)} sq ft · ${formatQuantity(plot.areaSqYd)} sq yd`}
+              </dd>
+            </div>
             {plot.locationCharge.length > 0 && (
-              <>
-                <dt className="text-muted-foreground">Location</dt>
-                <dd className="text-right font-semibold text-foreground">
-                  {plot.locationCharge.join(" · ")}
-                </dd>
-              </>
+              <div>
+                <dt className="text-[11px] text-muted-foreground">Location</dt>
+                <dd className="font-medium">{plot.locationCharge.join(" · ")}</dd>
+              </div>
             )}
-            <dt className="text-muted-foreground">Commission</dt>
-            <dd className={`text-right font-medium ${plot.commissionTerms ? "" : "text-red-700"}`}>
-              {plot.commissionTerms
-                ? termsLine(plot.commissionTerms).replace(/^Commission settings /, "")
-                : "No approved settings — cannot be submitted"}
-            </dd>
+            {plot.commissionTerms && (
+              <div>
+                <dt className="text-[11px] text-muted-foreground">Commission</dt>
+                <dd className="font-medium tabular-nums">
+                  {termsLine(plot.commissionTerms).replace(/^.*? · Commission /, "")}
+                </dd>
+              </div>
+            )}
           </dl>
         )}
         </div>
 
-        {noCustomer && !plot?.holdId ? (
-          <section className="space-y-2 border-t border-border/60 pt-4">
-            <h3 className="text-sm font-semibold text-foreground">Customer</h3>
-            <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-              <Badge variant="warning">Customer Pending</Badge>
-              Booked under the Member. Add the Customer later from the Booking or the Member&apos;s profile.
-            </p>
-            <Button type="button" size="xs" variant="outline" onClick={() => setNoCustomer(false)}>
-              Add the Customer now
-            </Button>
-          </section>
-        ) : (
-          <>
-            <CustomerParties parties={parties} setParties={setParties} people={people} />
-            {/* A held Plot is booked for the Customer on the Hold. */}
-            {!plot?.holdId && (
-              <Button
-                type="button"
-                size="xs"
-                variant="link"
-                className="-mt-2 px-0"
-                onClick={() => {
-                  setNoCustomer(true);
-                  setSoldByType("MEMBER");
-                }}
-              >
-                Customer not known yet? Book under the Member
-              </Button>
-            )}
-          </>
-        )}
+        <CustomerParties
+          parties={parties}
+          setParties={setParties}
+          people={people}
+          held={Boolean(plot?.holdId)}
+          unknown={noCustomer}
+          setUnknown={(unknown) => {
+            setNoCustomer(unknown);
+            // Only a Member books without a Customer (CR-029).
+            if (unknown) setSoldByType("MEMBER");
+          }}
+        />
 
         {/* Who sold it sits beside how it was sold; the Booking Date flows
             after, and only a backdated one asks why, across the full width. */}
-        <div className="grid gap-3 border-t border-border/60 pt-4 sm:grid-cols-2">
-          <Field label="Sold By">
-            <select
-              className={inputClass}
-              value={soldByType}
-              onChange={(e) => setSoldByType(e.target.value as FormOut["soldByType"])}
-            >
-              {/* Only a Member books without a Customer (CR-029). */}
-              <option value="THREE_PERCENT_CLUB" disabled={noCustomer && !plot?.holdId}>3% Club</option>
-              <option value="MEMBER">Member</option>
-              <option value="CUSTOMER" disabled={noCustomer && !plot?.holdId}>Customer</option>
-            </select>
-          </Field>
-          {soldByType !== "THREE_PERCENT_CLUB" && (
-            <SoldByPicker
-              key={soldByType}
-              name="soldByPersonId"
-              type={soldByType}
-              people={people}
-              members={members}
-              initialPersonId={soldByType === start?.soldByType ? (start?.soldByPersonId ?? "") : ""}
-            />
-          )}
-          <Field label="Booking Date">
-            <Input
-              className={FIELD}
-              type="date"
-              max={today}
-              required
-              value={bookingDate}
-              onChange={(e) => setBookingDate(e.target.value)}
-            />
-          </Field>
-          {bookingDate < today && (
-            <div className="sm:col-span-2">
-              <Field label="Reason for the backdated Booking Date — compulsory">
-                <RemarkSelect presets="backdatedBooking" name="bookingDateReason" className={FIELD} required />
-              </Field>
-            </div>
-          )}
-        </div>
+        <section className="space-y-3 border-t border-border/60 pt-4">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <h3 className="text-sm font-semibold text-foreground">Sold By</h3>
+            {!noCustomer && (
+              <Choice
+                label="Sold By"
+                className="sm:w-80"
+                value={soldByType}
+                onChange={setSoldByType}
+                options={[
+                  ["MEMBER", "Member"],
+                  ["CUSTOMER", "Customer"],
+                  ["THREE_PERCENT_CLUB", "3% Club"],
+                ]}
+              />
+            )}
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {soldByType !== "THREE_PERCENT_CLUB" && (
+              <SoldByPicker
+                key={soldByType}
+                name="soldByPersonId"
+                type={soldByType}
+                people={people}
+                members={members}
+                initialPersonId={soldByType === start?.soldByType ? (start?.soldByPersonId ?? "") : ""}
+                buyerId={noCustomer ? undefined : parties[0]?.personId}
+              />
+            )}
+            <Field label="Booking Date">
+              <Input
+                className={FIELD}
+                type="date"
+                max={today}
+                required
+                value={bookingDate}
+                onChange={(e) => setBookingDate(e.target.value)}
+              />
+            </Field>
+            {bookingDate < today && (
+              <div className="sm:col-span-2">
+                <Field label="Reason for the backdated Booking Date — compulsory">
+                  <RemarkSelect presets="backdatedBooking" name="bookingDateReason" className={FIELD} required />
+                </Field>
+              </div>
+            )}
+          </div>
+        </section>
 
-        <div className="border-t border-border/60 pt-4">
+        <section className="space-y-3 border-t border-border/60 pt-4">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <h3 className="text-sm font-semibold text-foreground">Payment Schedule</h3>
+            <Choice
+              label="Payment Schedule"
+              className="sm:w-80"
+              value={payFull ? "FULL" : "PARTS"}
+              onChange={(v) => setPayFull(v === "FULL")}
+              options={[
+                ["PARTS", "In instalments"],
+                ["FULL", "Full payment"],
+              ]}
+            />
+          </div>
           {/* Due dates start at the Booking Date: a backdated Booking could not
               take its first instalment on the day it was booked. */}
-          <ScheduleEditor schedule={schedule} setSchedule={setSchedule} minDate={bookingDate || today} />
-        </div>
+          {payFull ? (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="100% due on">
+                <Input
+                  className={FIELD}
+                  type="date"
+                  min={bookingDate || today}
+                  required
+                  value={fullDue}
+                  onChange={(e) => setFullDue(e.target.value)}
+                />
+              </Field>
+            </div>
+          ) : (
+            <ScheduleEditor heading={false} schedule={schedule} setSchedule={setSchedule} minDate={bookingDate || today} />
+          )}
+        </section>
 
         {requireReason && (
           <Field label="Reason for replacing this request — compulsory">
@@ -3023,16 +3098,17 @@ export function BookingFormDialog({
             never sits below the fold on a laptop. The negative margins cancel
             the Modal's padding so the hairline runs edge to edge; the bottom
             one is !important because space-y on the form resets it to 0. */}
-        <div className="sticky bottom-0 -mx-5 !-mb-5 flex justify-end gap-2 border-t border-border/60 bg-card px-5 py-3">
+        <div className="sticky bottom-0 -mx-5 !-mb-5 flex items-center justify-end gap-2 border-t border-border/60 bg-card px-5 py-3">
+          {plot && !plot.commissionTerms && (
+            <p className="mr-auto text-xs font-medium text-red-700">
+              This Project has no approved commission settings. Ask the MD to approve them first.
+            </p>
+          )}
           <Button type="button" variant="outline" size="sm" onClick={onClose}>
             Back
           </Button>
-          <Button
-            type="submit"
-            size="sm"
-            disabled={busy || (parties.length > 1 && shareTotal !== 100)}
-          >
-            {busy ? "Processing…" : "Confirm and submit"}
+          <Button type="submit" size="sm" disabled={busy || (plot !== undefined && !plot.commissionTerms)}>
+            {busy ? "Processing…" : role === "MD" ? "Book Plot" : "Send for approval"}
           </Button>
         </div>
       </form>
@@ -3058,7 +3134,6 @@ function AddCustomerDialog({
   onSubmit: (parties: PartyInput[]) => void;
 }) {
   const [parties, setParties] = React.useState<PartyInput[]>([{ personId: "", role: "PRIMARY", sharePercent: "" }]);
-  const shareTotal = shareSum(parties);
   return (
     <Modal title={`Add Customer · ${row.bookingNumber ?? "Booking Request"} · ${row.project} ${row.plotNumber}`} onClose={onClose}>
       <form
@@ -3078,7 +3153,7 @@ function AddCustomerDialog({
           <Button type="button" variant="outline" size="sm" onClick={onClose}>
             Back
           </Button>
-          <Button type="submit" size="sm" disabled={busy || (parties.length > 1 && shareTotal !== 100)}>
+          <Button type="submit" size="sm" disabled={busy}>
             {busy ? "Processing…" : "Add Customer"}
           </Button>
         </div>
@@ -3087,135 +3162,193 @@ function AddCustomerDialog({
   );
 }
 
+/** What was typed in the search before "+ New Customer" was picked: a mobile, else a name. */
+function typedBuyer(typed: string): Partial<PartyInput> {
+  const text = typed.trim();
+  const digits = text.replace(/\D/g, "");
+  if (/^[6-9]\d{9}$/.test(digits)) return { mobile: digits };
+  return text && !digits ? { fullName: text } : {};
+}
+
 /**
  * The Customer rows of a Booking — and, since 11 Nov 2026, of a Hold, which
- * takes its buyers the same way (owner). One Primary, Additional Customers,
- * a share each once there are two; "+ New Customer" types a first-time buyer.
+ * takes its buyers the same way (owner). One Primary, Additional Customers, a
+ * share each once there are two. Each row first asks whether the Customer is
+ * on file: "+ New Customer" used to hide inside the search list.
  */
 export function CustomerParties({
   parties,
   setParties,
   people,
+  held,
+  unknown,
+  setUnknown,
 }: {
   parties: PartyInput[];
   setParties: (rows: PartyInput[]) => void;
   people: PersonView[];
+  /** The Plot is on Hold, so its Primary Customer is settled. */
+  held?: boolean;
+  /** CR-029 — the Customer is not known yet. Only the Booking form offers it. */
+  unknown?: boolean;
+  setUnknown?: (unknown: boolean) => void;
 }) {
+  const many = parties.length > 1;
   const shareTotal = shareSum(parties);
+  const shareProblem = many && shareTotal !== 100 ? `The shares must total 100%. They total ${shareTotal}% now.` : "";
+  const untouched = parties.every((p) => p.sharePercent === "");
   const patch = (index: number, next: Partial<PartyInput>) =>
     setParties(parties.map((p, i) => (i === index ? { ...p, ...next } : p)));
 
   return (
-        <section className="space-y-2.5 border-t border-border/60 pt-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-foreground">
-              Customer
-            </h3>
-            {/* With several buyers the useful number is not the running total
-                but what is still unallocated — that is the one that has to
-                reach zero before this can be submitted. */}
-            {parties.length > 1 && (
-              <span
-                className={`text-xs tabular-nums ${
-                  shareTotal === 100 ? "text-muted-foreground" : "text-red-700"
-                }`}
-              >
-                {shareTotal}%
-                {shareTotal !== 100 && ` · ${shareSum([{ sharePercent: String(100 - shareTotal) }])}% left`}
-              </span>
-            )}
-          </div>
+    <section className="space-y-3 border-t border-border/60 pt-4">
+      <div className="flex min-h-7 items-center justify-between">
+        <h3 className="text-sm font-semibold text-foreground">Customer</h3>
+        {!unknown && (
+          <Button
+            type="button"
+            size="xs"
+            variant="link"
+            className="px-0"
+            onClick={() => setParties([...parties, { personId: "", role: "ADDITIONAL", sharePercent: "" }])}
+          >
+            + Add Additional Customer
+          </Button>
+        )}
+      </div>
 
-          {/* With several buyers every row shares one grid, so the Share %
-              and Remove columns line up — the Primary row keeps an empty
-              Remove cell. On a phone the search takes the whole line. */}
-          {parties.map((party, index) => (
-            <div key={index} className="space-y-2">
-              <div
-                className={
-                  parties.length > 1
-                    ? "grid grid-cols-[minmax(0,1fr)_4rem] items-center gap-2 sm:grid-cols-[minmax(0,1fr)_7rem_4rem]"
-                    : undefined
-                }
-              >
-                <PersonPicker
-                  className={parties.length > 1 ? "col-span-2 sm:col-span-1" : undefined}
-                  required
-                  value={party.personId}
-                  onChange={(id) => patch(index, { personId: id })}
-                  newOptionLabel="+ New Customer — enter details"
-                  placeholder="Search a Customer by name, mobile or Customer ID"
-                  options={people.map((p) => ({ id: p.id, label: personLabel(p) }))}
-                />
-                {parties.length > 1 && (
+      {parties.map((party, index) => {
+        const isNew = party.personId === "NEW";
+        const kind = unknown ? "UNKNOWN" : isNew ? "NEW" : "EXISTING";
+        const settled = held && index === 0;
+        return (
+          <div key={index} className="space-y-2">
+            {/* One grid for every row, so the Share % and Remove columns line up. */}
+            {many && (
+              <div className="grid grid-cols-[minmax(0,1fr)_auto_4rem] items-center gap-2 text-xs font-medium">
+                <span>{index === 0 ? "Primary Customer" : "Additional Customer"}</span>
+                <label className="flex items-center gap-2">
+                  Share %
                   <Input
-                    className="h-9 w-full text-xs"
-                    placeholder="Share %"
+                    className={`${FIELD} w-20`}
                     type="number"
                     step="0.0001"
-                    min="0"
-                    max={shareRoom(parties, index)}
+                    min="0.0001"
+                    required
                     value={party.sharePercent}
-                    onChange={(e) =>
-                      patch(index, { sharePercent: capShare(parties, index, e.target.value) })
-                    }
+                    ref={(el) => el?.setCustomValidity(index === parties.length - 1 ? shareProblem : "")}
+                    onFocus={(e) => e.target.select()}
+                    onChange={(e) => setParties(fillShares(parties, index, e.target.value))}
                   />
+                </label>
+                {index > 0 ? (
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="ghost"
+                    onClick={() => {
+                      const rest = parties.filter((_, i) => i !== index);
+                      setParties(rest.length > 1 && !untouched ? fillShares(rest, 0, rest[0].sharePercent) : rest);
+                    }}
+                  >
+                    Remove
+                  </Button>
+                ) : (
+                  <span aria-hidden />
                 )}
-                {parties.length > 1 &&
-                  (index > 0 ? (
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="ghost"
-                      onClick={() => setParties(parties.filter((_, i) => i !== index))}
-                    >
-                      Remove
-                    </Button>
-                  ) : (
-                    <span aria-hidden />
-                  ))}
               </div>
+            )}
 
-              {party.personId === "NEW" && (
-                <div className="grid gap-2 sm:grid-cols-3">
+            {!settled && (
+              <Choice
+                label={index === 0 ? "Customer" : "Additional Customer"}
+                value={kind}
+                options={[
+                  ["EXISTING", "Existing Customer"],
+                  ["NEW", "New Customer"],
+                  ...(setUnknown && !many && !held ? ([["UNKNOWN", "Not known yet"]] as const) : []),
+                ]}
+                onChange={(next) => {
+                  setUnknown?.(next === "UNKNOWN");
+                  if (next === "NEW") patch(index, { personId: "NEW" });
+                  if (next === "EXISTING" && isNew) patch(index, { personId: "" });
+                }}
+              />
+            )}
+
+            {kind === "EXISTING" && (
+              <label className="block font-medium">
+                <span className="sr-only">Search the Customer</span>
+                <PersonPicker
+                  required
+                  disabled={settled}
+                  value={party.personId}
+                  onChange={(id, typed) =>
+                    patch(index, id === "NEW" ? { personId: id, ...typedBuyer(typed) } : { personId: id })
+                  }
+                  newOptionLabel="+ New Customer"
+                  placeholder="Search by name, mobile or Customer ID"
+                  options={people.map((p) => ({ id: p.id, label: personLabel(p) }))}
+                />
+              </label>
+            )}
+            {settled && <p className="text-xs text-muted-foreground">This Plot is on Hold for this Customer.</p>}
+
+            {kind === "NEW" && (
+              <div className="grid gap-2 sm:grid-cols-3">
+                <Field label="Full name">
                   <Input
-                    className="h-9 text-xs"
-                    placeholder="Full name"
+                    autoFocus
+                    className={FIELD}
                     required
                     value={party.fullName ?? ""}
                     onChange={(e) => patch(index, { fullName: e.target.value })}
                   />
+                </Field>
+                <Field label="Mobile">
                   <Input
-                    className="h-9 text-xs"
+                    className={FIELD}
                     required
                     {...MOBILE_INPUT}
-                    placeholder="Mobile"
+                    placeholder="10 digits"
                     value={party.mobile ?? ""}
                     onChange={(e) => patch(index, { mobile: e.target.value })}
                   />
+                </Field>
+                <Field label="City (optional)">
                   <CityInput
                     addable
-                    inputClassName="h-9 text-xs"
-                    placeholder="City"
+                    inputClassName={FIELD}
+                    placeholder="Select city"
                     value={party.city ?? ""}
                     onChange={(city) => patch(index, { city })}
                   />
-                </div>
-              )}
-            </div>
-          ))}
+                </Field>
+              </div>
+            )}
 
-          <Button
-            type="button"
-            size="xs"
-            variant="outline"
-            onClick={() =>
-              setParties([...parties, { personId: "", role: "ADDITIONAL", sharePercent: "" }])
-            }
-          >
-            + Add Additional Customer
+            {kind === "UNKNOWN" && (
+              <p className="text-xs text-muted-foreground">
+                Booked under the selling Member. Add the Customer later from the Booking or the Member&apos;s profile.
+              </p>
+            )}
+          </div>
+        );
+      })}
+
+      {many && (
+        <div className="flex items-center justify-between">
+          <Button type="button" size="xs" variant="outline" onClick={() => setParties(splitEqually(parties))}>
+            Split equally
           </Button>
-        </section>
+          <span
+            className={`text-xs tabular-nums ${shareProblem && !untouched ? "font-medium text-red-700" : "text-muted-foreground"}`}
+          >
+            Shares total {shareTotal}%
+          </span>
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -3224,10 +3357,13 @@ function ScheduleEditor({
   setSchedule,
   minDate,
   received,
+  heading = true,
 }: {
   schedule: ScheduleRowInput[];
   setSchedule: (rows: ScheduleRowInput[]) => void;
   minDate: string;
+  /** Off where the form has already headed the section itself. */
+  heading?: boolean;
   /**
    * Revise only: what each instalment has received. A received portion cannot
    * be removed (the server refuses it), and a fully received instalment is
@@ -3255,21 +3391,16 @@ function ScheduleEditor({
     : "grid grid-cols-[1.25rem_4.5rem_minmax(0,1fr)_4rem] items-center gap-2 sm:grid-cols-[1.5rem_minmax(0,1fr)_minmax(0,1fr)_4rem]";
   return (
     <section className="space-y-2">
-      {received ? (
-        // Revise (owner, 4 Nov 2026): one list, no separate current-schedule
-        // box; Received sits beside Due date, the date with its % under it.
-        <div className={`${grid} text-[11px] font-medium uppercase tracking-wide text-muted-foreground`}>
-          <span className="text-center">#</span>
-          <span className="px-3">%</span>
-          <span className="px-3">Due date</span>
-          <span>Received</span>
-          <span aria-hidden />
-        </div>
-      ) : (
-        <h3 className="text-sm font-semibold text-foreground">
-          Payment Schedule
-        </h3>
-      )}
+      {!received && heading && <h3 className="text-sm font-semibold text-foreground">Payment Schedule</h3>}
+      {/* Revise (owner, 4 Nov 2026): one list, no separate current-schedule
+          box; Received sits beside Due date, the date with its % under it. */}
+      <div className={`${grid} text-[11px] font-medium uppercase tracking-wide text-muted-foreground`}>
+        <span className="text-center">#</span>
+        <span className="px-3">%</span>
+        <span className="px-3">Due date</span>
+        {received && <span>Received</span>}
+        <span aria-hidden />
+      </div>
       {/* One grid for every instalment — number, %, due date, Remove — so a
           row never breaks over two lines on a phone, and the Remove column
           lines up with the Customer rows above it. */}
@@ -3298,7 +3429,6 @@ function ScheduleEditor({
                   min={got ? got.percent : "0"}
                   max="100"
                   required
-                  placeholder="%"
                   value={line.percent}
                   ref={(el) => el?.setCustomValidity(index === lastEditable ? totalProblem : "")}
                   // A row that already holds a number is retyped, not edited: select
@@ -3378,7 +3508,14 @@ function ScheduleEditor({
         {/* On Revise, "Remaining" is what the Customer still owes (owner, 4 Nov
             2026: one total, not one per instalment), so an unbalanced
             schedule reads "Short by" instead. */}
-        <p className={remaining === 0 ? "text-xs text-muted-foreground" : "text-xs text-red-700 font-medium"}>
+        <p
+          className={
+            // Nothing typed yet is not a mistake yet.
+            remaining === 0 || schedule.every((r) => r.percent === "")
+              ? "text-xs text-muted-foreground"
+              : "text-xs text-red-700 font-medium"
+          }
+        >
           {remaining === 0
             ? received
               ? `Remaining ${toReceive}%`
@@ -3646,19 +3783,23 @@ function SoldByPicker({
   people,
   members,
   initialPersonId = "",
+  buyerId,
 }: {
   name: string;
   type: "MEMBER" | "CUSTOMER";
   people: PersonView[];
   members: MemberView[];
   initialPersonId?: string;
+  /** The Booking's Customer: a Member who buys for themselves is one tap, not a second search. */
+  buyerId?: string;
 }) {
   const [picked, setPicked] = React.useState(initialPersonId);
   const options =
     type === "MEMBER"
       ? members.map((m) => ({ id: m.personId, code: m.memberId, name: m.fullName }))
       : people
-          .filter((p) => p.customerId !== null)
+          // An Active Member sells as a Member; the server refuses them here.
+          .filter((p) => p.customerId !== null && !members.some((m) => m.personId === p.id))
           .map((p) => ({
             id: p.id,
             code: p.customerId!,
@@ -3666,20 +3807,23 @@ function SoldByPicker({
           }));
 
   return (
-    <Field label={type === "MEMBER" ? "Selling Member" : "Closing Customer"}>
-      <PersonPicker
-        name={name}
-        required
-        value={picked}
-        onChange={setPicked}
-        placeholder={
-          type === "MEMBER"
-            ? "Search a Member by name or Member ID"
-            : "Search a Customer by name, mobile or Customer ID"
-        }
-        options={options.map((o) => ({ id: o.id, label: `${o.code} · ${o.name}` }))}
-      />
-    </Field>
+    <div>
+      <Field label={type === "MEMBER" ? "Selling Member" : "Selling Customer"}>
+        <PersonPicker
+          name={name}
+          required
+          value={picked}
+          onChange={setPicked}
+          placeholder={type === "MEMBER" ? "Search by name or Member ID" : "Search by name, mobile or Customer ID"}
+          options={options.map((o) => ({ id: o.id, label: `${o.code} · ${o.name}` }))}
+        />
+      </Field>
+      {type === "MEMBER" && buyerId && buyerId !== picked && options.some((o) => o.id === buyerId) && (
+        <Button type="button" size="xs" variant="link" className="px-0" onClick={() => setPicked(buyerId)}>
+          Same as the Customer
+        </Button>
+      )}
+    </div>
   );
 }
 

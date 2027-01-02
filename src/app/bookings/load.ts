@@ -45,8 +45,8 @@ export async function loadBookingFormData() {
           take: 1,
         },
       },
+      // No cap: a Plot or a Customer past it could not be booked, and nothing said so.
       orderBy: [{ project: { name: "asc" } }, { plotNumber: "asc" }],
-      take: 300,
     }),
     db.person.findMany({
       where: { mergeStatus: { not: "MERGED_AWAY" } },
@@ -58,7 +58,6 @@ export async function loadBookingFormData() {
         memberProfile: { select: { memberId: true } },
       },
       orderBy: { fullName: "asc" },
-      take: 300,
     }),
     db.memberProfile.findMany({
       where: { status: "ACTIVE" },

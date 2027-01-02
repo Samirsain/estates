@@ -232,7 +232,7 @@ export async function submitBookingRequestAction(
       message:
         actor.role === "MD"
           ? "Booked. The Booking Number is issued and the Plot is Booked."
-          : "Booking Request submitted. The reviewed values are locked and Accounts has a verification task.",
+          : "Booking sent to Accounts for approval.",
     };
   } catch (error) {
     return toResult(error);

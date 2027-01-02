@@ -46,6 +46,9 @@ export function Modal({
     if (latest === null) setStale(null);
   }, [latest]);
   const error = latest !== stale ? latest : null;
+  // The dialog scrolls, and the button that was refused is at its foot.
+  const errorRef = React.useRef<HTMLParagraphElement>(null);
+  React.useEffect(() => errorRef.current?.scrollIntoView({ block: "nearest" }), [error]);
 
   return (
     <dialog
@@ -75,7 +78,7 @@ export function Modal({
           </div>
         )}
         {error && (
-          <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive">
+          <p ref={errorRef} role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive">
             {error}
           </p>
         )}

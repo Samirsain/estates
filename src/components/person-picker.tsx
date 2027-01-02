@@ -34,7 +34,8 @@ export function PersonPicker({
   value?: string;
   /** Starting id for the uncontrolled forms, as a <select> defaultValue was. */
   defaultValue?: string;
-  onChange?: (id: string) => void;
+  /** `typed` is what was in the search box, so a "+ New …" form need not ask for it again. */
+  onChange?: (id: string, typed: string) => void;
   /** Set on the FormData forms, so the chosen id submits as the <select> did. */
   name?: string;
   required?: boolean;
@@ -68,7 +69,7 @@ export function PersonPicker({
 
   function choose(id: string) {
     setOwn(id);
-    onChange?.(id);
+    onChange?.(id, query);
     setQuery("");
     setOpen(false);
   }

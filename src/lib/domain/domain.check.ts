@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { matchPeople, personLabel } from "./person-search.ts";
 import { cityLabel, citiesToCsv, cleanCity, pickCityState, readCityCsv, suggestCityCode } from "./city.ts";
 import { projectSlug, projectSlugs, publicPlotStatus } from "./public-portal.ts";
-import { capPercent, capShare, percentRoom, percentSum, shareRoom, shareSum } from "./shares.ts";
+import { capPercent, capShare, fillShares, percentRoom, percentSum, shareRoom, shareSum, splitEqually } from "./shares.ts";
 import {
   addDays,
   fillForward,
@@ -2430,6 +2430,15 @@ assert.equal(shareRoom([{ sharePercent: "100" }, { sharePercent: "" }], 1), 0, "
 assert.equal(capShare([{ sharePercent: "60" }, { sharePercent: "" }], 1, "80"), "40");
 assert.equal(capShare([{ sharePercent: "60" }, { sharePercent: "" }], 1, "25"), "25", "under the cap is untouched");
 assert.equal(capShare([{ sharePercent: "100" }, { sharePercent: "" }], 1, "5"), "0");
+const sharesOf = (rows: { sharePercent: string }[]) => rows.map((r) => r.sharePercent);
+const blankShares = (n: number) => Array.from({ length: n }, () => ({ sharePercent: "" }));
+assert.deepEqual(sharesOf(fillShares(blankShares(2), 0, "60")), ["60", "40"], "the last buyer takes what is left");
+assert.deepEqual(sharesOf(fillShares([{ sharePercent: "6" }, { sharePercent: "94" }], 0, "60")), ["60", "40"], "and gives way as more is typed");
+assert.deepEqual(sharesOf(fillShares([{ sharePercent: "60" }, { sharePercent: "40" }], 1, "25")), ["60", "25"], "typing the last moves nobody else");
+assert.deepEqual(sharesOf(fillShares([{ sharePercent: "50" }, { sharePercent: "" }, { sharePercent: "50" }], 1, "80")), ["50", "50", "0"], "never over 100");
+assert.deepEqual(sharesOf(splitEqually(blankShares(2))), ["50", "50"]);
+assert.deepEqual(sharesOf(splitEqually(blankShares(3))), ["33.3333", "33.3333", "33.3334"]);
+for (let n = 2; n <= 12; n++) assert.equal(shareSum(splitEqually(blankShares(n))), 100, `${n} equal shares make 100`);
 // Blank stays blank: a sole buyer leaves it empty and is treated as 100%.
 assert.equal(capShare([{ sharePercent: "" }], 0, ""), "");
 assert.equal(capShare([{ sharePercent: "" }], 0, "  "), "");

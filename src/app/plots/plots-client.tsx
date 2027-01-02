@@ -1650,7 +1650,8 @@ export default function PlotsClient({
 
       {dialog?.kind === "BOOK" && (
         <BookingFormDialog
-          title="Start Booking Request"
+          title="Start Booking"
+          role={role}
           initialPlotId={dialog.plot.id}
           initialPersonId={forPerson?.personId}
           // Every row has its own Book button, so clicking one has already
