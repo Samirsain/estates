@@ -514,7 +514,7 @@ export default function DashboardClient({
                               </DropdownMenuTrigger>
                               <DropdownMenuContent align="end">
                                 {FOLLOW_UP_PURPOSES.includes(task.purpose) ? (
-                                  // Closed by recording the follow-up or the payment on the record.
+                                  // Closed by recording the follow-up, or the payment given, on the record.
                                   <DropdownMenuItem disabled={!href} onSelect={() => href && router.push(href)}>
                                     Open record
                                   </DropdownMenuItem>

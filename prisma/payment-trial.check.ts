@@ -13,6 +13,8 @@ import { correctPaymentReceived, reversePaymentReceived } from "@/lib/services/p
 import { decidePaymentApproval, requestPaymentApproval } from "@/lib/services/payment-approval-service";
 import { fromUnits, openingBalance } from "@/lib/domain/payment-percent";
 import { formatIstDate } from "@/lib/tasks";
+import { completeTask, reviseTask } from "@/lib/services/task-service";
+import { runPaymentReceivedReminder } from "@/lib/jobs";
 import { reconcile } from "@/lib/migration/reconcile";
 import {
   approveVerifiedPayment,
@@ -291,6 +293,22 @@ async function main() {
   lateTask = await followUpOf(late);
   assert.equal(lateTask?.latestResult, `20% late · Instalment 2 · late since ${formatIstDate(lateLines[1].dueDate)} · 30% paid so far`);
   assert.equal(lateTask?.dueAt.getTime(), lateLines[1].dueDate.getTime());
+
+  // --- owner, 2 Jan 2027: the daily job leaves staff's Revise and Done alone; a payment does not
+  const revisedTo = new Date(Date.now() + 5 * 86_400_000);
+  await db.$transaction((tx) => reviseTask(tx, lateTask!.id, CRM, revisedTo, "Asked for More Time", "busy today"));
+  await runPaymentReceivedReminder();
+  lateTask = await followUpOf(late);
+  assert.equal(lateTask?.latestResult, "Asked for More Time — busy today", "the job keeps the staff remark");
+  assert.equal(lateTask?.dueAt.getTime(), revisedTo.getTime(), "the job keeps the staff date");
+  await db.$transaction((tx) => completeTask(tx, lateTask!.id, CRM));
+  await runPaymentReceivedReminder();
+  assert.equal(await followUpOf(late), null, "Done is not raised again the next morning");
+  await runPaymentReceivedReminder(new Date(lateLines[2].dueDate.getTime() - 6 * 86_400_000));
+  assert.ok(await followUpOf(late), "it returns when the next instalment is near");
+  await db.$transaction(async (tx) => completeTask(tx, (await followUpOf(late))!.id, CRM));
+  await approve(late, "5", "30");
+  assert.ok(await followUpOf(late), "a payment MD records raises what is left");
 
   // --- owner review 2: MD reverses a whole payment; the entry and its history stay
   const rev = await makeBooking(project.id, member.personId, 6);

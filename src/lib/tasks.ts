@@ -537,11 +537,38 @@ export function openWorkText(tasks: number, enquiries: number, landInquiries = 0
  * the reference they typed, which no route resolves — those get no link.
  */
 /**
- * Follow-ups are closed by the work itself — Record Follow-Up, Confirm Payment
- * Received, Confirm Payment Given — never by Done, so no follow-up is lost
- * (owner, 14 Oct 2026).
+ * These follow-ups are closed by the work itself — Record Follow-Up, Confirm
+ * Payment Given — never by Done, so none is lost (owner, 14 Oct 2026). Payment
+ * Follow-Up left the list on 2 Jan 2027: staff no longer record the payment (MD
+ * does, in the private worksheet), so Done and Revise are all they have.
  */
-export const FOLLOW_UP_PURPOSES: readonly string[] = ["ENQUIRY_FOLLOW_UP", "PAYMENT_FOLLOW_UP", "PAYMENT_GIVEN_FOLLOW_UP"];
+export const FOLLOW_UP_PURPOSES: readonly string[] = ["ENQUIRY_FOLLOW_UP", "PAYMENT_GIVEN_FOLLOW_UP"];
+
+/** What a task reads once someone pressed Done on it, rather than the system closing it. */
+export const MARKED_DONE = "Marked Done";
+
+/** A payment reminder is due this many days ahead of its instalment (PRD §18). */
+export const REMINDER_DAYS = 7;
+
+/**
+ * Whether the daily job leaves a Booking's payment follow-up as staff left it.
+ * Revised: the date and remark are theirs, and the task is still open. Done: it
+ * returns only once an unpaid instalment has, since that day, come within seven
+ * days or fallen late — not the next morning. Days are YYYY-MM-DD. A payment or
+ * a new schedule re-raises the follow-up by itself, without the job.
+ */
+export function staffFollowUpStands(
+  last: { status: string; latestResult: string | null; completedOn: string | null },
+  today: string,
+  unpaidDueDays: readonly string[]
+): boolean {
+  if (last.status === "PENDING") return REVISE_RESULTS.PAYMENT.includes((last.latestResult ?? "").split(" — ")[0]);
+  const doneOn = last.completedOn;
+  if (last.latestResult !== MARKED_DONE || !doneOn) return false;
+  return !unpaidDueDays.some((due) =>
+    [addIstDays(due, -REMINDER_DAYS), addIstDays(due, 1)].some((day) => day > doneOn && day <= today)
+  );
+}
 
 /**
  * Owner, 2 Nov 2026 (doc "Task List — Task Types aur Revise ke Result /

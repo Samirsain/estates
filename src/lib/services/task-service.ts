@@ -5,7 +5,7 @@
 import type { StaffRole, TaskStatus } from "@prisma/client";
 import { db } from "@/lib/db";
 import { projectLabel } from "@/lib/utils";
-import { nextDue, type TaskSubject } from "@/lib/tasks";
+import { MARKED_DONE, nextDue, type TaskSubject } from "@/lib/tasks";
 import { lockKey, nextReference, type Tx } from "./command";
 
 export type TaskInput = {
@@ -98,7 +98,7 @@ export async function completeTask(tx: Tx, taskId: string, actorRef: string, res
     data: {
       status: "COMPLETED" as TaskStatus,
       completedAt: new Date(),
-      latestResult: result ?? "Marked Done",
+      latestResult: result ?? MARKED_DONE,
     },
   });
   await tx.taskEvent.create({

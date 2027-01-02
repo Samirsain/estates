@@ -3,12 +3,12 @@
 // state, so a retry or a catch-up after downtime changes nothing twice.
 
 import { db } from "@/lib/db";
-import { istDay } from "@/lib/tasks";
+import { istDay, REMINDER_DAYS, staffFollowUpStands } from "@/lib/tasks";
 import { settleConstraints } from "@/lib/services/command";
 import { activateDueVersions } from "@/lib/services/commission-settings-service";
 import { windDownTripBuckets } from "@/lib/services/trip-service";
 import { closeDeactivatedReviewIfDone, releaseHold } from "@/lib/services/hold-service";
-import { syncPaymentFollowUp } from "@/lib/services/payment-service";
+import { activeSchedule, syncPaymentFollowUp } from "@/lib/services/payment-service";
 import { completeTask, ensureTask, reviseTask } from "@/lib/services/task-service";
 import { hasBuyerProcess } from "@/lib/services/selling-task";
 
@@ -91,16 +91,16 @@ export function runHoldRequestExpiry(now: Date = new Date()): Promise<JobResult>
   });
 }
 
-/** PRD §18 — one task seven days before the next unpaid due date. */
-const REMINDER_DAYS = 7;
 const shiftDays = (at: Date, days: number) => new Date(at.getTime() + days * 86_400_000);
 
 /**
  * PRD §18 — the rolling Payment Received follow-up. `syncPaymentFollowUp` owns
  * the one-task-per-Booking rule, so this job only decides which Bookings still
- * owe money; a re-run re-derives the same task and changes nothing twice.
+ * owe money; a re-run re-derives the same task and changes nothing twice. What
+ * staff said with Done or Revise stands (owner, 2 Jan 2027): re-deriving over it
+ * brought a Done task back the next morning and wiped a revised date.
  */
-export function runPaymentReceivedReminder(): Promise<JobResult> {
+export function runPaymentReceivedReminder(now: Date = new Date()): Promise<JobResult> {
   return withRun("PAYMENT_RECEIVED_REMINDER", async () => {
     const bookings = await db.booking.findMany({
       where: { status: { in: ["BOOKED", "PAYMENT_COMPLETED"] }, activeProcess: "NONE" },
@@ -109,6 +109,22 @@ export function runPaymentReceivedReminder(): Promise<JobResult> {
     let changed = 0;
     for (const booking of bookings) {
       const task = await db.$transaction(async (tx) => {
+        const last = await tx.task.findFirst({
+          where: { recordKind: "Booking", recordId: booking.id, purpose: "PAYMENT_FOLLOW_UP" },
+          orderBy: { createdAt: "desc" },
+          select: { status: true, latestResult: true, completedAt: true },
+        });
+        if (last) {
+          const unpaid = ((await activeSchedule(tx, booking.id))?.instalments ?? []).filter((i) =>
+            i.receivedPercent.lt(i.scheduledPercent)
+          );
+          const stands = staffFollowUpStands(
+            { ...last, completedOn: last.completedAt && istDay(last.completedAt) },
+            istDay(now),
+            unpaid.map((i) => istDay(i.dueDate))
+          );
+          if (stands) return null;
+        }
         const result = await syncPaymentFollowUp(tx, booking.id, "SYSTEM:PAYMENT_RECEIVED_REMINDER");
         await settleConstraints(tx);
         return result;

@@ -24,6 +24,9 @@ import {
   recordHref,
   recordReference,
   REVISE_RESULTS,
+  FOLLOW_UP_PURPOSES,
+  MARKED_DONE,
+  staffFollowUpStands,
   reviseGroup,
   taskFilter,
   reviseProblem,
@@ -367,6 +370,23 @@ assert.equal(reviseProblem("CUSTOMER_DETAILS", "Partly Received", ""), null, "no
 assert.equal(reviseProblem("CUSTOMER_DETAILS", "Other", " "), "Write a remark for this revision.", "Other needs a remark");
 assert.equal(reviseProblem("INTERNAL", "Waiting for MD", ""), "Write a remark for this revision.", "a review always needs a remark");
 assert.equal(reviseProblem("DECISION", "Sent to MD", "Sent to MD for a decision"), null);
+
+// Owner, 2 Jan 2027 — payments are recorded in the private worksheet, so a payment
+// follow-up is closed by Done, and the daily job respects what staff said.
+assert.ok(!FOLLOW_UP_PURPOSES.includes("PAYMENT_FOLLOW_UP"), "Done closes a payment follow-up");
+assert.ok(FOLLOW_UP_PURPOSES.includes("ENQUIRY_FOLLOW_UP") && FOLLOW_UP_PURPOSES.includes("PAYMENT_GIVEN_FOLLOW_UP"));
+const done = (completedOn: string) => ({ status: "COMPLETED", latestResult: MARKED_DONE, completedOn });
+const dues = ["2027-01-02", "2027-02-01"];
+assert.equal(staffFollowUpStands(done("2027-01-05"), "2027-01-06", dues), true, "a Done late instalment is not back the next morning");
+assert.equal(staffFollowUpStands(done("2027-01-05"), "2027-01-24", dues), true);
+assert.equal(staffFollowUpStands(done("2027-01-05"), "2027-01-25", dues), false, "the next instalment is seven days away");
+assert.equal(staffFollowUpStands(done("2027-01-28"), "2027-02-01", dues), true, "not late on its own due day");
+assert.equal(staffFollowUpStands(done("2027-01-28"), "2027-02-02", dues), false, "Done before the due day, then it fell late");
+assert.equal(staffFollowUpStands({ ...done("2027-01-05"), latestResult: "Payment Received reached 100%." }, "2027-01-06", dues), false, "the system's own close is not staff's Done");
+const open = (latestResult: string) => ({ status: "PENDING", latestResult, completedOn: null });
+assert.equal(staffFollowUpStands(open("Asked for More Time — busy today"), "2027-02-02", dues), true, "a revised date is staff's own");
+assert.equal(staffFollowUpStands(open("Promised to Pay"), "2027-02-02", dues), true);
+assert.equal(staffFollowUpStands(open("25% left to pay · Instalment 1 (of 25%) · 0% paid so far"), "2027-01-06", dues), false);
 
 // Owner, 3 Nov 2026 — the Task filter is a few types, Verify on its own.
 assert.equal(taskFilter({ purpose: "REFUND_REVIEW", title: "Verify — Refund", decision: true }), "Verify");
