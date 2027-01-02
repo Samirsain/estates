@@ -1565,6 +1565,8 @@ export default function PlotsClient({
       {dialog?.kind === "HOLD" && (
         <ConfirmDialog
           title="Hold Plot"
+          // Its two questions sit side by side, as on Start Booking, so nothing scrolls.
+          width="w-[min(50rem,96vw)] max-h-[calc(100dvh-1rem)]"
           plot={dialog.plot}
           busy={busy}
           onClose={() => setDialog(null)}
@@ -1574,55 +1576,57 @@ export default function PlotsClient({
                   walk-in typed here is issued a Customer ID by the same
                   match-or-create the Enquiry form uses — placing the Hold is
                   what makes one. */}
-              <CustomerParties parties={holdParties} setParties={setHoldParties} people={people} />
+              <div className="grid gap-3 md:grid-cols-2">
+                <CustomerParties parties={holdParties} setParties={setHoldParties} people={people} />
 
-              {/* Two questions, in the order they are asked on the phone: who
-                  it is for, and on whose asking. Kind and person are their own
-                  rows: a Hold placed for a Customer by a Member is two people,
-                  and squeezing the second onto the tail of a dropdown read as
-                  one. */}
-              <FormSection title="Requested By">
-                <Choice
-                  label="Requested By"
-                  value={holdSourceType}
-                  onChange={(next) => {
-                    setHoldSourceType(next);
-                    setHoldSourcePerson("");
-                  }}
-                  options={[
-                    ["THREE_PERCENT_CLUB", "3% Club"],
-                    ["MEMBER", "Member"],
-                    ["CUSTOMER", "Customer"],
-                  ]}
-                />
+                {/* Two questions, in the order they are asked on the phone: who
+                    it is for, and on whose asking. Kind and person are their own
+                    rows: a Hold placed for a Customer by a Member is two people,
+                    and squeezing the second onto the tail of a dropdown read as
+                    one. */}
+                <FormSection title="Requested By">
+                  <Choice
+                    label="Requested By"
+                    value={holdSourceType}
+                    onChange={(next) => {
+                      setHoldSourceType(next);
+                      setHoldSourcePerson("");
+                    }}
+                    options={[
+                      ["THREE_PERCENT_CLUB", "3% Club"],
+                      ["MEMBER", "Member"],
+                      ["CUSTOMER", "Customer"],
+                    ]}
+                  />
 
-                {holdSourceType !== "THREE_PERCENT_CLUB" && (
-                  <Field label={holdSourceType === "MEMBER" ? "Which Member" : "Which Customer"}>
-                    <PersonPicker
-                      required
-                      value={holdSourcePerson}
-                      onChange={setHoldSourcePerson}
-                      placeholder={
-                        holdSourceType === "MEMBER"
-                          ? "Search by Member ID or name"
-                          : "Search by Customer ID, name or mobile"
-                      }
-                      // Only what the row above it says. `members` is Active
-                      // Members by construction, and an Active Member is kept out
-                      // of the Customer list because the credit would have to be
-                      // recorded as Member anyway (PRD §6.7).
-                      options={
-                        holdSourceType === "MEMBER"
-                          ? members.map((m) => ({
-                              id: m.personId,
-                              label: `${m.memberId} · ${m.fullName}`,
-                            }))
-                          : customerOptions.filter((o) => !activeMemberPersonIds.has(o.id))
-                      }
-                    />
-                  </Field>
-                )}
-              </FormSection>
+                  {holdSourceType !== "THREE_PERCENT_CLUB" && (
+                    <Field label={holdSourceType === "MEMBER" ? "Which Member" : "Which Customer"}>
+                      <PersonPicker
+                        required
+                        value={holdSourcePerson}
+                        onChange={setHoldSourcePerson}
+                        placeholder={
+                          holdSourceType === "MEMBER"
+                            ? "Search by Member ID or name"
+                            : "Search by Customer ID, name or mobile"
+                        }
+                        // Only what the row above it says. `members` is Active
+                        // Members by construction, and an Active Member is kept out
+                        // of the Customer list because the credit would have to be
+                        // recorded as Member anyway (PRD §6.7).
+                        options={
+                          holdSourceType === "MEMBER"
+                            ? members.map((m) => ({
+                                id: m.personId,
+                                label: `${m.memberId} · ${m.fullName}`,
+                              }))
+                            : customerOptions.filter((o) => !activeMemberPersonIds.has(o.id))
+                        }
+                      />
+                    </Field>
+                  )}
+                </FormSection>
+              </div>
 
               <PastHolds rows={dialog.plot.pastHolds} />
             </>
@@ -1897,6 +1901,7 @@ function ConfirmDialog({
   consequence,
   ends,
   fields,
+  width,
   busy,
   onClose,
   onSubmit,
@@ -1907,12 +1912,13 @@ function ConfirmDialog({
   /** It stops or refuses something, so Confirm is red — as the menu item that opened it. */
   ends?: boolean;
   fields: React.ReactNode;
+  width?: string;
   busy: boolean;
   onClose: () => void;
   onSubmit: (form: FormData) => void;
 }) {
   return (
-    <Modal title={title} onClose={onClose}>
+    <Modal title={title} onClose={onClose} width={width}>
       <div className="rounded-xl border border-border/60 bg-secondary p-3 text-xs">
         <p className="font-semibold text-foreground">
           {plot.plotNumber} · {PLOT_TYPE_LABEL[plot.plotType] ?? plot.plotType} · {plot.project}

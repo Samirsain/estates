@@ -26,6 +26,7 @@ export function CityInput({
   inputClassName,
   disabled,
   addable,
+  addOnLabel,
 }: {
   name?: string;
   /** Controlled when given; the field keeps its own value otherwise. */
@@ -40,6 +41,8 @@ export function CityInput({
   disabled?: boolean;
   /** Shows + Add City under the field (owner, 24 Nov 2026, CR-031). */
   addable?: boolean;
+  /** Puts + Add City at the end of the label's line, where a row under the field would cost a form its height. */
+  addOnLabel?: boolean;
 }) {
   const [own, setOwn] = React.useState(defaultValue ?? "");
   const picked = value ?? own;
@@ -105,7 +108,7 @@ export function CityInput({
   const list = rows ?? [];
 
   return (
-    <div className={className}>
+    <div className={cn(addOnLabel && "relative", className)}>
     <div className="relative">
       {name && <input type="hidden" name={name} value={picked} />}
       <Input
@@ -196,7 +199,7 @@ export function CityInput({
         </ul>
       )}
     </div>
-      {addable && !disabled && <AddCity onAdded={choose} />}
+      {addable && !disabled && <AddCity onLabel={addOnLabel} onAdded={choose} />}
     </div>
   );
 }
@@ -208,7 +211,7 @@ export function CityInput({
  * nothing on the form is submitted or lost. State is optional — it opens on the
  * state most cities are in.
  */
-function AddCity({ onAdded }: { onAdded: (city: CityOption) => void }) {
+function AddCity({ onLabel, onAdded }: { onLabel?: boolean; onAdded: (city: CityOption) => void }) {
   const [open, setOpen] = React.useState(false);
   const [name, setName] = React.useState("");
   const [state, setState] = React.useState("");
@@ -252,14 +255,17 @@ function AddCity({ onAdded }: { onAdded: (city: CityOption) => void }) {
 
   if (!open) {
     return (
-      <div className="mt-1 flex flex-wrap items-center gap-x-2">
+      <div className={cn("flex flex-wrap items-center gap-x-2", (!onLabel || note) && "mt-1")}>
         <button
           type="button"
           onClick={() => {
             setOpen(true);
             setNote(null);
           }}
-          className="text-[11px] font-medium text-primary hover:underline"
+          className={cn(
+            "text-[11px] font-medium text-primary hover:underline",
+            onLabel && "absolute -top-[26px] right-0 rounded py-1.5 leading-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+          )}
         >
           + Add City
         </button>
@@ -269,8 +275,16 @@ function AddCity({ onAdded }: { onAdded: (city: CityOption) => void }) {
   }
 
   return (
-    <div className="mt-2 space-y-2 rounded-lg border border-border/60 bg-secondary/40 p-2.5">
-      <div className="grid gap-2 sm:grid-cols-2">
+    <div
+      // Inside the field's own <label>: a click on the box's edge must not open the city list under it.
+      onClick={(e) => e.preventDefault()}
+      className={cn(
+        "space-y-2 rounded-lg border p-2.5",
+        // Over the field it is adding to, so the form underneath keeps its height.
+        onLabel ? "absolute right-0 top-0 z-50 w-64 border-border bg-card shadow-lg" : "mt-2 border-border/60 bg-secondary/40"
+      )}
+    >
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(9rem,100%),1fr))] gap-2">
         <Input
           autoFocus
           className="h-8 text-xs"

@@ -2736,34 +2736,44 @@ export type FormOut = {
 };
 
 /**
- * One step of a form: its name on the left, and everything it asks on one
- * shared pair of edges on the right, so each step reads the same way. Stacked
- * on a phone. `labelFirst` lines the name up with a field's label instead of
- * with a control.
+ * One step of a form, as a card: its name, then its control, then its fields, so
+ * cards side by side line up row for row. Without a title it is the same column
+ * with no frame, for a dialog whose own title already says it.
  */
 export function FormSection({
   title,
-  labelFirst,
-  first,
+  action,
+  tight,
   children,
 }: {
-  /** Left out when the dialog's own title already says it: then the fields take the full width. */
   title?: string;
-  labelFirst?: boolean;
-  /** The first step has the dialog's title above it, not another step. */
-  first?: boolean;
+  /** Small, at the end of the title's line. */
+  action?: React.ReactNode;
+  /** Closer rows, for a card holding several people. */
+  tight?: boolean;
   children: React.ReactNode;
 }) {
-  if (!title) return <section className="space-y-3">{children}</section>;
   return (
     <section
-      className={`grid gap-3 sm:grid-cols-[7.5rem_minmax(0,1fr)] sm:gap-4 ${first ? "pt-1" : "border-t border-border/60 pt-4"}`}
+      className={`flex min-w-0 flex-col ${tight ? "gap-2" : "gap-3"} ${title ? "rounded-xl border border-border/60 bg-card p-3.5" : ""}`}
     >
-      <h3 className={`text-sm font-semibold text-foreground ${labelFirst ? "sm:-mt-0.5" : "sm:pt-2.5"}`}>{title}</h3>
-      <div className="min-w-0 space-y-3">{children}</div>
+      {(title || action) && (
+        <div className="flex h-5 items-center justify-between gap-2">
+          {title ? <h3 className="text-sm font-semibold text-foreground">{title}</h3> : <span />}
+          {action}
+        </div>
+      )}
+      {children}
     </section>
   );
 }
+
+/** A card's last row: what adds to its list on the left, the total on the right. */
+const CARD_FOOT = "mt-auto flex items-center justify-between gap-2 border-t border-border/60 pt-2.5";
+
+/** A small text button on a label's or a title's line. */
+const LINE_LINK =
+  "rounded py-1.5 text-[11px] font-medium leading-4 text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
 
 /** One question answered by a tap — the Review dialog's Approve / Reject control, for any short list. */
 export function Choice<T extends string>({
@@ -2771,17 +2781,22 @@ export function Choice<T extends string>({
   value,
   options,
   onChange,
+  small,
 }: {
   label: string;
   value: T;
   options: readonly (readonly [T, string])[];
   onChange: (value: T) => void;
+  /** Sits on a line beside a label, as wide as its words. */
+  small?: boolean;
 }) {
   return (
     <div
       role="group"
       aria-label={label}
-      className="grid auto-cols-fr grid-flow-col rounded-xl border border-border bg-secondary p-1 text-xs"
+      className={`grid auto-cols-fr grid-flow-col border border-border bg-secondary ${
+        small ? "rounded-lg p-px text-[11px]" : "rounded-lg p-0.5 text-xs"
+      }`}
     >
       {options.map(([key, text]) => (
         <button
@@ -2789,7 +2804,9 @@ export function Choice<T extends string>({
           type="button"
           aria-pressed={value === key}
           onClick={() => value !== key && onChange(key)}
-          className={`h-8 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:h-10 ${
+          className={`rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+            small ? "h-6 px-2.5 max-md:h-9" : "h-[30px] max-md:h-10"
+          } ${
             value === key ? "bg-card font-semibold shadow-sm" : "font-medium hover:bg-card/60"
           }`}
         >
@@ -2898,12 +2915,13 @@ export function BookingFormDialog({
   }
 
   return (
-    <Modal title={title} onClose={onClose} width="w-[min(44rem,94vw)]">
-      {/* Owner 2 Nov — four groups in task order, split by a hairline: the
-          Plot, who buys it, how it was sold, how it is paid. The actions stay
-          pinned to the dialog's foot however long the form runs. */}
+    // Owner, 2 Jan 2027 — laid out like a dashboard, so nothing scrolls on an
+    // office laptop (Windows at 150% leaves the page about 1280 × 590): the Plot
+    // and its facts across the top, then who buys, who sold and how it is paid,
+    // side by side.
+    <Modal title={title} onClose={onClose} width="w-[min(72rem,96vw)] max-h-[calc(100dvh-1rem)]">
       <form
-        className="space-y-4"
+        className="-mx-5 !-mb-5"
         onSubmit={(e) => {
           e.preventDefault();
           const f = new FormData(e.currentTarget);
@@ -2931,23 +2949,14 @@ export function BookingFormDialog({
           });
         }}
       >
-        <FormSection title="Plot" labelFirst first>
-        {fixedPlot ? (
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Project">
+        <div className="space-y-3 border-t border-border/60 bg-secondary/70 px-5 py-3">
+        <div className="grid items-start gap-3 rounded-xl border border-border/60 bg-card px-3.5 py-3 md:grid-cols-2 lg:grid-cols-[minmax(0,15rem)_minmax(0,13rem)_minmax(0,1fr)]">
+          <Field label="Project">
+            {fixedPlot ? (
               <select className={inputClass} disabled>
                 <option>{fixedPlot.project}</option>
               </select>
-            </Field>
-            <Field label="Plot">
-              <select className={inputClass} disabled>
-                <option>{fixedPlot.plot}</option>
-              </select>
-            </Field>
-          </div>
-        ) : (
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Project">
+            ) : (
               <select
                 className={inputClass}
                 required
@@ -2966,9 +2975,14 @@ export function BookingFormDialog({
                   </option>
                 ))}
               </select>
-            </Field>
-
-            <Field label="Plot">
+            )}
+          </Field>
+          <Field label="Plot">
+            {fixedPlot ? (
+              <select className={inputClass} disabled>
+                <option>{fixedPlot.plot}</option>
+              </select>
+            ) : (
               <select
                 className={inputClass}
                 required
@@ -2986,38 +3000,31 @@ export function BookingFormDialog({
                   </option>
                 ))}
               </select>
+            )}
+          </Field>
+          {requireReason ? (
+            <Field label="Why this request is being replaced — compulsory">
+              <RemarkSelect presets="resendBooking" name="reason" className={FIELD} required />
             </Field>
-          </div>
-        )}
+          ) : (
+            // Always there, so choosing a Plot fills the line in and moves nothing.
+            <dl className="grid grid-cols-2 gap-3 text-xs md:col-span-2 md:grid-cols-3 lg:col-span-1 lg:border-l lg:border-border/60 lg:pl-5">
+              <PlotFact label="Size (W × L)">
+                {plot &&
+                  (formatPlotSize(plot.widthFt, plot.lengthFt)
+                    ? `${formatPlotSize(plot.widthFt, plot.lengthFt)} (${formatQuantity(plot.areaSqFt)} sq ft)`
+                    : `${formatQuantity(plot.areaSqFt)} sq ft · ${formatQuantity(plot.areaSqYd)} sq yd`)}
+              </PlotFact>
+              <PlotFact label="Location">{plot?.locationCharge.join(" · ")}</PlotFact>
+              <PlotFact label="Commission">
+                {plot?.commissionTerms && termsLine(plot.commissionTerms).replace(/^.*? · Commission /, "")}
+              </PlotFact>
+            </dl>
+          )}
+        </div>
 
-        {plot && (
-          <dl className="grid grid-cols-2 gap-x-3 gap-y-2 rounded-xl border border-border/60 bg-secondary/60 px-3 py-2 text-xs sm:grid-cols-3">
-            <div>
-              <dt className="text-[11px] text-muted-foreground">Size (W × L)</dt>
-              <dd className="font-medium tabular-nums">
-                {formatPlotSize(plot.widthFt, plot.lengthFt)
-                  ? `${formatPlotSize(plot.widthFt, plot.lengthFt)} (${formatQuantity(plot.areaSqFt)} sq ft)`
-                  : `${formatQuantity(plot.areaSqFt)} sq ft · ${formatQuantity(plot.areaSqYd)} sq yd`}
-              </dd>
-            </div>
-            {plot.locationCharge.length > 0 && (
-              <div>
-                <dt className="text-[11px] text-muted-foreground">Location</dt>
-                <dd className="font-medium">{plot.locationCharge.join(" · ")}</dd>
-              </div>
-            )}
-            {plot.commissionTerms && (
-              <div>
-                <dt className="text-[11px] text-muted-foreground">Commission</dt>
-                <dd className="font-medium tabular-nums">
-                  {termsLine(plot.commissionTerms).replace(/^.*? · Commission /, "")}
-                </dd>
-              </div>
-            )}
-          </dl>
-        )}
-        </FormSection>
-
+        {/* A third instalment or a backdated reason fits without the dialog growing. */}
+        <div className="grid gap-3 md:grid-cols-2 lg:min-h-[19rem] lg:grid-cols-3">
         <CustomerParties
           parties={parties}
           setParties={setParties}
@@ -3031,51 +3038,43 @@ export function BookingFormDialog({
           }}
         />
 
-        {/* Who sold it sits beside how it was sold; the Booking Date flows
-            after, and only a backdated one asks why, across the full width. */}
-        <FormSection title="Sold By" labelFirst={noCustomer}>
-          {!noCustomer && (
-            <Choice
-              label="Sold By"
-              value={soldByType}
-              onChange={setSoldByType}
-              options={[
-                ["MEMBER", "Member"],
-                ["CUSTOMER", "Customer"],
-                ["THREE_PERCENT_CLUB", "3% Club"],
-              ]}
+        <FormSection title="Sold By">
+          <Choice
+            label="Sold By"
+            value={soldByType}
+            onChange={setSoldByType}
+            // Only a Member books without a Customer (CR-029).
+            options={[
+              ["MEMBER", "Member"],
+              ...(noCustomer ? [] : ([["CUSTOMER", "Customer"], ["THREE_PERCENT_CLUB", "3% Club"]] as const)),
+            ]}
+          />
+          {soldByType !== "THREE_PERCENT_CLUB" && (
+            <SoldByPicker
+              key={soldByType}
+              name="soldByPersonId"
+              type={soldByType}
+              people={people}
+              members={members}
+              initialPersonId={soldByType === start?.soldByType ? (start?.soldByPersonId ?? "") : ""}
+              buyerId={noCustomer ? undefined : parties[0]?.personId}
             />
           )}
-          <div className="grid gap-3 sm:grid-cols-2">
-            {soldByType !== "THREE_PERCENT_CLUB" && (
-              <SoldByPicker
-                key={soldByType}
-                name="soldByPersonId"
-                type={soldByType}
-                people={people}
-                members={members}
-                initialPersonId={soldByType === start?.soldByType ? (start?.soldByPersonId ?? "") : ""}
-                buyerId={noCustomer ? undefined : parties[0]?.personId}
-              />
-            )}
-            <Field label="Booking Date">
-              <Input
-                className={FIELD}
-                type="date"
-                max={today}
-                required
-                value={bookingDate}
-                onChange={(e) => setBookingDate(e.target.value)}
-              />
+          <Field label="Booking Date">
+            <Input
+              className={FIELD}
+              type="date"
+              max={today}
+              required
+              value={bookingDate}
+              onChange={(e) => setBookingDate(e.target.value)}
+            />
+          </Field>
+          {bookingDate < today && (
+            <Field label="Reason for the earlier date — compulsory">
+              <RemarkSelect presets="backdatedBooking" name="bookingDateReason" className={FIELD} required />
             </Field>
-            {bookingDate < today && (
-              <div className="sm:col-span-2">
-                <Field label="Reason for the backdated Booking Date — compulsory">
-                  <RemarkSelect presets="backdatedBooking" name="bookingDateReason" className={FIELD} required />
-                </Field>
-              </div>
-            )}
-          </div>
+          )}
         </FormSection>
 
         <FormSection title="Payment">
@@ -3091,36 +3090,27 @@ export function BookingFormDialog({
           {/* Due dates start at the Booking Date: a backdated Booking could not
               take its first instalment on the day it was booked. */}
           {payFull ? (
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="100% due on">
-                <Input
-                  className={FIELD}
-                  type="date"
-                  min={bookingDate || today}
-                  required
-                  value={fullDue}
-                  onChange={(e) => setFullDue(e.target.value)}
-                />
-              </Field>
-            </div>
+            <Field label="100% due on">
+              <Input
+                className={FIELD}
+                type="date"
+                min={bookingDate || today}
+                required
+                value={fullDue}
+                onChange={(e) => setFullDue(e.target.value)}
+              />
+            </Field>
           ) : (
             <ScheduleEditor heading={false} schedule={schedule} setSchedule={setSchedule} minDate={bookingDate || today} />
           )}
         </FormSection>
 
-        {requireReason && (
-          <FormSection title="Reason" labelFirst>
-            <Field label="Why this request is being replaced — compulsory">
-              <RemarkSelect presets="resendBooking" name="reason" className={FIELD} required />
-            </Field>
-          </FormSection>
-        )}
+        </div>
+        </div>
 
-        {/* Pinned to the dialog's foot: the dialog is the scroller, so Submit
-            never sits below the fold on a laptop. The negative margins cancel
-            the Modal's padding so the hairline runs edge to edge; the bottom
-            one is !important because space-y on the form resets it to 0. */}
-        <div className="sticky bottom-0 -mx-5 !-mb-5 flex items-center justify-end gap-2 border-t border-border/60 bg-card px-5 py-3">
+        {/* Pinned to the dialog's foot, edge to edge: if four buyers ever do make
+            the form scroll, Submit is still in sight. */}
+        <div className="sticky bottom-0 flex items-center justify-end gap-2 border-t border-border/60 bg-card px-5 py-2.5">
           {plot && !plot.commissionTerms && (
             <p className="mr-auto text-xs font-medium text-red-700">
               This Project has no approved commission settings. Ask the MD to approve them first.
@@ -3135,6 +3125,18 @@ export function BookingFormDialog({
         </div>
       </form>
     </Modal>
+  );
+}
+
+/** One fact about the chosen Plot, on the same two lines as the fields beside it. */
+function PlotFact({ label, children }: { label: string; children?: React.ReactNode }) {
+  return (
+    <div className="min-w-0 space-y-1">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="flex min-h-9 items-center font-semibold tabular-nums">
+        {children || <span className="font-normal text-[hsl(var(--placeholder))]">—</span>}
+      </dd>
+    </div>
   );
 }
 
@@ -3225,133 +3227,173 @@ export function CustomerParties({
   const patch = (index: number, next: Partial<PartyInput>) =>
     setParties(parties.map((p, i) => (i === index ? { ...p, ...next } : p)));
 
+  const share = (index: number) =>
+    many && (
+      <div className="relative">
+        <Input
+          aria-label={`Share % of ${index === 0 ? "the Primary Customer" : `Additional Customer ${index}`}`}
+          placeholder="Share"
+          className={`${FIELD} pr-6`}
+          type="number"
+          step="0.0001"
+          min="0.0001"
+          required
+          value={parties[index].sharePercent}
+          ref={(el) => el?.setCustomValidity(index === parties.length - 1 ? shareProblem : "")}
+          onFocus={(e) => e.target.select()}
+          onChange={(e) => setParties(fillShares(parties, index, e.target.value))}
+        />
+        <span aria-hidden className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs">
+          %
+        </span>
+      </div>
+    );
+
   return (
-    <FormSection title={alone ? undefined : "Customer"}>
+    <FormSection
+      title={alone ? undefined : "Customer"}
+      tight={many && !alone}
+      action={
+        many && (
+          <button type="button" className={LINE_LINK} onClick={() => setParties(splitEqually(parties))}>
+            Split equally
+          </button>
+        )
+      }
+    >
       {parties.map((party, index) => {
         const isNew = party.personId === "NEW";
         const kind = unknown ? "UNKNOWN" : isNew ? "NEW" : "EXISTING";
         const settled = held && index === 0;
-        return (
-          // More air between two people than inside one, so each box reads as its own person's.
-          <div key={index} className={`space-y-3 ${index > 0 ? "pt-3" : ""}`}>
-            {/* One grid for every row, so the Share % and Remove columns line up. */}
-            {many && (
-              <div className="grid grid-cols-[minmax(0,1fr)_auto_1.75rem] max-md:grid-cols-[minmax(0,1fr)_auto_2.25rem] items-center gap-2 text-xs font-medium">
+        const kindChoice = !settled && (
+          <Choice
+            small={many}
+            label={index === 0 ? "Customer" : "Additional Customer"}
+            value={kind}
+            options={[
+              ["EXISTING", "Existing"],
+              ["NEW", "New"],
+              ...(setUnknown && !many && !held ? ([["UNKNOWN", "Not known yet"]] as const) : []),
+            ]}
+            onChange={(next) => {
+              setUnknown?.(next === "UNKNOWN");
+              if (next === "NEW") patch(index, { personId: "NEW" });
+              if (next === "EXISTING" && isNew) patch(index, { personId: "" });
+            }}
+          />
+        );
+        const picker = (
+          <PersonPicker
+            required
+            disabled={settled}
+            value={party.personId}
+            onChange={(id, typed) =>
+              patch(index, id === "NEW" ? { personId: id, ...typedBuyer(typed) } : { personId: id })
+            }
+            newOptionLabel="+ New Customer"
+            placeholder="Name, mobile or Customer ID"
+            options={people.map((p) => ({ id: p.id, label: personLabel(p) }))}
+          />
+        );
+        const fullName = (
+          <Input
+            autoFocus
+            className={FIELD}
+            required
+            aria-label={many ? "Full name" : undefined}
+            placeholder={many ? "Full name" : undefined}
+            value={party.fullName ?? ""}
+            onChange={(e) => patch(index, { fullName: e.target.value })}
+          />
+        );
+        const mobile = (
+          <Input
+            className={FIELD}
+            required
+            {...MOBILE_INPUT}
+            aria-label={many ? "Mobile" : undefined}
+            placeholder={many ? "Mobile, 10 digits" : "10 digits"}
+            value={party.mobile ?? ""}
+            onChange={(e) => patch(index, { mobile: e.target.value })}
+          />
+        );
+        const city = (
+          <CityInput
+            addable={!many}
+            addOnLabel
+            inputClassName={FIELD}
+            placeholder={many ? "City (optional)" : "Select city"}
+            value={party.city ?? ""}
+            onChange={(next) => patch(index, { city: next })}
+          />
+        );
+
+        // Joint buyers: each person is one tight block — who, what share — so
+        // two of them take the height one does.
+        if (many) {
+          return (
+            <div key={index} className="space-y-1.5">
+              <div className="flex min-h-7 items-center justify-between gap-2 text-xs font-medium">
                 <span>{index === 0 ? "Primary Customer" : "Additional Customer"}</span>
-                <label className="flex items-center gap-2">
-                  Share %
-                  <Input
-                    className={`${FIELD} w-20`}
-                    type="number"
-                    step="0.0001"
-                    min="0.0001"
-                    required
-                    value={party.sharePercent}
-                    ref={(el) => el?.setCustomValidity(index === parties.length - 1 ? shareProblem : "")}
-                    onFocus={(e) => e.target.select()}
-                    onChange={(e) => setParties(fillShares(parties, index, e.target.value))}
-                  />
-                </label>
-                {index > 0 ? (
-                  <Button
-                    type="button"
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label="Remove this Customer"
-                    title="Remove"
-                    onClick={() => {
-                      const rest = parties.filter((_, i) => i !== index);
-                      setParties(rest.length > 1 && !untouched ? fillShares(rest, 0, rest[0].sharePercent) : rest);
-                    }}
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </Button>
-                ) : (
-                  <span aria-hidden />
-                )}
+                <span className="flex items-center gap-1">
+                  {kindChoice}
+                  {index > 0 && (
+                    <Button
+                      type="button"
+                      size="icon-sm"
+                      variant="ghost"
+                      className="-mr-1.5"
+                      aria-label="Remove this Customer"
+                      title="Remove"
+                      onClick={() => {
+                        const rest = parties.filter((_, i) => i !== index);
+                        setParties(rest.length > 1 && !untouched ? fillShares(rest, 0, rest[0].sharePercent) : rest);
+                      }}
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </Button>
+                  )}
+                </span>
               </div>
-            )}
+              <div className="grid grid-cols-[minmax(0,1fr)_5rem] gap-2">
+                {kind === "NEW" ? fullName : picker}
+                {share(index)}
+              </div>
+              {kind === "NEW" && (
+                <div className="grid grid-cols-2 gap-2 [&_ul]:max-h-36">
+                  {mobile}
+                  {city}
+                </div>
+              )}
+            </div>
+          );
+        }
 
-            {!settled && (
-              <Choice
-                label={index === 0 ? "Customer" : "Additional Customer"}
-                value={kind}
-                options={[
-                  ["EXISTING", "Existing Customer"],
-                  ["NEW", "New Customer"],
-                  ...(setUnknown && !many && !held ? ([["UNKNOWN", "Not known yet"]] as const) : []),
-                ]}
-                onChange={(next) => {
-                  setUnknown?.(next === "UNKNOWN");
-                  if (next === "NEW") patch(index, { personId: "NEW" });
-                  if (next === "EXISTING" && isNew) patch(index, { personId: "" });
-                }}
-              />
-            )}
-
-            {kind === "EXISTING" && (
-              <label className="block font-medium">
-                <span className="sr-only">Search the Customer</span>
-                <PersonPicker
-                  required
-                  disabled={settled}
-                  value={party.personId}
-                  onChange={(id, typed) =>
-                    patch(index, id === "NEW" ? { personId: id, ...typedBuyer(typed) } : { personId: id })
-                  }
-                  newOptionLabel="+ New Customer"
-                  placeholder="Search by name, mobile or Customer ID"
-                  options={people.map((p) => ({ id: p.id, label: personLabel(p) }))}
-                />
-              </label>
-            )}
-            {settled && <p className="text-xs text-muted-foreground">This Plot is on Hold for this Customer.</p>}
-
+        return (
+          <React.Fragment key={index}>
+            {kindChoice}
+            {kind === "EXISTING" && <Field label={settled ? "On Hold for" : "Search Customer"}>{picker}</Field>}
             {kind === "NEW" && (
-              <div className="grid gap-3 sm:grid-cols-3">
-                <Field label="Full name">
-                  <Input
-                    autoFocus
-                    className={FIELD}
-                    required
-                    value={party.fullName ?? ""}
-                    onChange={(e) => patch(index, { fullName: e.target.value })}
-                  />
-                </Field>
-                <Field label="Mobile">
-                  <Input
-                    className={FIELD}
-                    required
-                    {...MOBILE_INPUT}
-                    placeholder="10 digits"
-                    value={party.mobile ?? ""}
-                    onChange={(e) => patch(index, { mobile: e.target.value })}
-                  />
-                </Field>
-                <Field label="City (optional)">
-                  <CityInput
-                    addable
-                    inputClassName={FIELD}
-                    placeholder="Select city"
-                    value={party.city ?? ""}
-                    onChange={(city) => patch(index, { city })}
-                  />
-                </Field>
-              </div>
+              <>
+                <Field label="Full name">{fullName}</Field>
+                {/* The city list is kept short enough to open inside the dialog. */}
+                <div className="grid grid-cols-2 gap-3 [&_ul]:max-h-36">
+                  <Field label="Mobile">{mobile}</Field>
+                  <Field label="City (optional)">{city}</Field>
+                </div>
+              </>
             )}
-
             {kind === "UNKNOWN" && (
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs leading-relaxed text-muted-foreground">
                 Booked under the selling Member. Add the Customer later from the Booking or the Member&apos;s profile.
               </p>
             )}
-          </div>
+          </React.Fragment>
         );
       })}
 
-      {/* The same foot as the instalments: what adds a row on the left, the total on the right. */}
       {!unknown && (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className={CARD_FOOT}>
           <Button
             type="button"
             size="xs"
@@ -3361,16 +3403,11 @@ export function CustomerParties({
             + Add Additional Customer
           </Button>
           {many && (
-            <>
-              <Button type="button" size="xs" variant="outline" onClick={() => setParties(splitEqually(parties))}>
-                Split equally
-              </Button>
-              <span
-                className={`ml-auto text-xs tabular-nums ${shareProblem && !untouched ? "font-medium text-red-700" : "text-muted-foreground"}`}
-              >
-                Shares total {shareTotal}%
-              </span>
-            </>
+            <span
+              className={`text-xs tabular-nums ${shareProblem && !untouched ? "font-medium text-red-700" : "text-muted-foreground"}`}
+            >
+              Shares total {shareTotal}%
+            </span>
           )}
         </div>
       )}
@@ -3414,13 +3451,13 @@ function ScheduleEditor({
   // phone; Revise adds a Received column.
   const grid = received
     ? "grid grid-cols-[1rem_4.5rem_minmax(0,1fr)_3.75rem_1.5rem] items-center gap-1 sm:gap-2 sm:grid-cols-[1.5rem_5rem_minmax(0,1fr)_5rem_1.75rem]"
-    : "grid grid-cols-[1rem_4.5rem_minmax(0,1fr)_2.25rem] items-center gap-2 sm:grid-cols-[1rem_minmax(0,1fr)_minmax(0,1fr)_1.75rem]";
+    : "grid grid-cols-[1rem_4.5rem_minmax(0,1fr)_2.25rem] items-center gap-2 sm:grid-cols-[1rem_5rem_minmax(0,1fr)_1.75rem]";
   return (
-    <section className="space-y-2">
+    <section className={`flex flex-1 flex-col ${heading ? "gap-2" : "gap-1.5"}`}>
       {!received && heading && <h3 className="text-sm font-semibold text-foreground">Payment Schedule</h3>}
       {/* Revise (owner, 4 Nov 2026): one list, no separate current-schedule
           box; Received sits beside Due date, the date with its % under it. */}
-      <div className={`${grid} !mb-[-0.25rem] text-xs font-medium text-muted-foreground`}>
+      <div className={`${grid} !mb-[-0.125rem] text-xs font-medium text-muted-foreground`}>
         <span aria-hidden />
         <span>%</span>
         <span>Due date</span>
@@ -3513,7 +3550,7 @@ function ScheduleEditor({
           </div>
         );
       })}
-      <div className="flex items-center justify-between pt-1">
+      <div className={heading ? "flex items-center justify-between pt-1" : CARD_FOOT}>
         <Button
           type="button"
           size="xs"
@@ -3523,7 +3560,8 @@ function ScheduleEditor({
               ...schedule,
               {
                 seq: schedule.length + 1,
-                percent: String(Math.max(0, remaining)),
+                // Blank beside blank rows: the first % typed fills the last one.
+                percent: schedule.every((r) => r.percent === "") ? "" : String(Math.max(0, remaining)),
                 dueDate: addDays(schedule[schedule.length - 1]?.dueDate ?? minDate, 30),
               },
             ])
@@ -3849,7 +3887,7 @@ function SoldByPicker({
         <button
           type="button"
           onClick={() => setPicked(buyerId)}
-          className="absolute -top-1.5 right-0 rounded py-1.5 text-[11px] font-medium leading-4 text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+          className={`absolute -top-1.5 right-0 ${LINE_LINK}`}
         >
           Same as the Customer
         </button>
