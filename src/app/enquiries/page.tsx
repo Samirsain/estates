@@ -47,7 +47,6 @@ export default async function EnquiriesPage({
         areaSqM: true,
       },
       orderBy: { plotNumber: "asc" },
-      take: 500,
     }),
     db.person.findMany({
       where: { mergeStatus: { not: "MERGED_AWAY" } },
@@ -60,7 +59,6 @@ export default async function EnquiriesPage({
         memberProfile: { select: { memberId: true } },
       },
       orderBy: { fullName: "asc" },
-      take: 300,
     }),
     db.memberProfile.findMany({
       where: { status: "ACTIVE" },
@@ -71,9 +69,14 @@ export default async function EnquiriesPage({
     db.customerProfile.findMany({
       include: { person: true },
       orderBy: { customerId: "asc" },
-      take: 300,
     }),
   ]);
+  // The focused Enquiry may be older than the latest 200.
+  if (focusId && !enquiries.some((e) => e.id === focusId)) {
+    const focused = await db.enquiry.findUnique({ where: { id: focusId }, include: enquiryInclude }).catch(() => null);
+    if (focused) enquiries.unshift(focused);
+  }
+
   const followUpDue = new Map(
     (
       await db.task.findMany({
@@ -82,12 +85,6 @@ export default async function EnquiriesPage({
       })
     ).map((t) => [t.recordId, t.dueAt] as const)
   );
-
-  // The focused Enquiry may be older than the latest 200.
-  if (focusId && !enquiries.some((e) => e.id === focusId)) {
-    const focused = await db.enquiry.findUnique({ where: { id: focusId }, include: enquiryInclude }).catch(() => null);
-    if (focused) enquiries.unshift(focused);
-  }
 
   const rows: EnquiryRowView[] = enquiries.map((e) => ({
     id: e.id,
@@ -111,14 +108,17 @@ export default async function EnquiriesPage({
     sourceRefKind: e.sourceMember ? ("member" as const) : e.sourceCustomer ? ("customer" as const) : null,
     status: e.status,
     closeReason: e.closeReason,
+    remark: e.remark,
     assignedTo: e.assignedStaff?.person.fullName ?? "CRM team",
     // The Staff ID is what a reassignment is filed under, and it tells two
     // people with the same name apart — the column filters on it.
     assignedStaffCode: e.assignedStaff?.staffAccountId ?? null,
     lastOutcome: e.followUps[0]?.outcome ?? null,
     // The live follow-up task holds the next date — the first one is set only
-    // there, so every new Enquiry read "No follow-up yet".
-    nextFollowUpAt: (followUpDue.get(e.id) ?? e.followUps[0]?.nextAt)?.toISOString() ?? null,
+    // there, so every new Enquiry read "No follow-up yet". Booked or Closed,
+    // nothing is due next.
+    nextFollowUpAt:
+      e.status === "ACTIVE" ? ((followUpDue.get(e.id) ?? e.followUps[0]?.nextAt)?.toISOString() ?? null) : null,
     createdAt: e.createdAt.toISOString(),
   }));
 

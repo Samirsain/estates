@@ -60,7 +60,7 @@ export async function createEnquiryAction(
     });
     revalidatePath("/enquiries");
     revalidatePath("/dashboard");
-    return { ok: true, message: "Enquiry created with a Pending follow-up task." };
+    return { ok: true, message: "Enquiry created." };
   } catch (error) {
     return toResult(error);
   }
@@ -86,7 +86,7 @@ export async function followUpAction(
     });
     revalidatePath("/enquiries");
     revalidatePath("/dashboard");
-    return { ok: true, message: "Follow-up recorded. The same Pending task now carries the new date." };
+    return { ok: true, message: "Follow-up recorded." };
   } catch (error) {
     return toResult(error);
   }
@@ -108,7 +108,7 @@ export async function closeEnquiryAction(
     });
     revalidatePath("/enquiries");
     revalidatePath("/dashboard");
-    return { ok: true, message: "Enquiry closed and its follow-up task completed." };
+    return { ok: true, message: "Enquiry closed." };
   } catch (error) {
     return toResult(error);
   }

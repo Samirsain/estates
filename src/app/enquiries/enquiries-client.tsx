@@ -5,7 +5,7 @@
 import React from "react";
 import { safely } from "@/lib/safely";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, CheckCircle2, ChevronDown, Plus } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronDown, Plus, Search } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { PersonLink } from "@/components/person-link";
 import { Badge } from "@/components/ui/badge";
@@ -61,6 +61,8 @@ export type EnquiryRowView = {
   sourceRefKind: "member" | "customer" | null;
   status: string;
   closeReason: string | null;
+  /** What was noted when the Enquiry was taken; Follow-up shows it as the first entry. */
+  remark: string | null;
   assignedTo: string;
   assignedStaffCode: string | null;
   lastOutcome: string | null;
@@ -122,8 +124,26 @@ function Cell({ value, under }: { value: React.ReactNode; under?: React.ReactNod
   return (
     <>
       <span className="block text-foreground">{value}</span>
-      {under && <span className="block text-[11px] text-muted-foreground">{under}</span>}
+      {under && <span className="block text-xs">{under}</span>}
     </>
+  );
+}
+
+/** What was asked about: a Plot and its type, a type alone, or nothing in particular. */
+const askedFor = (e: EnquiryRowView) =>
+  e.plot !== "General"
+    ? [e.plot, e.plotType && humanise(e.plotType)].filter(Boolean).join(" · ")
+    : (e.plotRequirement ?? "General");
+
+/** Which Enquiry a dialog is about. One person can have several, so the name alone does not say. */
+function EnquiryFacts({ enquiry }: { enquiry: EnquiryRowView }) {
+  return (
+    <div className="rounded-xl border border-border/60 bg-secondary px-3 py-2.5 text-xs">
+      <p className="text-sm font-semibold">{enquiry.name}</p>
+      <p className="mt-0.5">
+        {askedFor(enquiry)} · {enquiry.project}
+      </p>
+    </div>
   );
 }
 
@@ -190,6 +210,7 @@ export default function EnquiriesClient({
     .filter(([code]) => code !== "")
     .sort((a, b) => a[1].localeCompare(b[1]));
 
+  const today = istDay(new Date());
   const visible = rows.filter(
     (r) =>
       (statusFilter === "ALL" || r.status === statusFilter) &&
@@ -242,37 +263,45 @@ export default function EnquiriesClient({
               </option>
             ))}
           </select>
-          <select
-            className={filterClass}
-            value={assigneeFilter}
-            onChange={(e) => setAssigneeFilter(e.target.value)}
-            aria-label="Filter by assignee"
-          >
-            <option value="ALL">All assignees</option>
-            {assignees.map(([code, name]) => (
-              <option key={code} value={code}>
-                {name} · {code}
-              </option>
-            ))}
-          </select>
-          <Input
-            className="h-9 w-56 max-md:h-10 max-md:w-full"
-            placeholder="Search name, city, Project, Plot or Enquiry ID"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
+          {/* With everything on the team and nobody named there is nothing to pick. */}
+          {assignees.length > 0 && (
+            <select
+              className={filterClass}
+              value={assigneeFilter}
+              onChange={(e) => setAssigneeFilter(e.target.value)}
+              aria-label="Filter by assignee"
+            >
+              <option value="ALL">All assignees</option>
+              {assignees.map(([code, name]) => (
+                <option key={code} value={code}>
+                  {name} · {code}
+                </option>
+              ))}
+            </select>
+          )}
+          {/* Takes what the filters leave, so the row ends where the table does. */}
+          <div className="relative min-w-64 flex-1 max-md:basis-full">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2" />
+            <Input
+              className="h-9 pl-9 max-md:h-10"
+              aria-label="Search Enquiries"
+              placeholder="Search name, city, Project, Plot or Enquiry ID"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
         </div>
 
         {notice && (
           <Card
             className={`p-4 ${
-              notice.kind === "ok" ? "border-emerald-500/40 bg-emerald-500/5" : "border-red-500/40 bg-red-500/5"
+              notice.kind === "ok" ? "border-emerald-500/40 bg-emerald-500/5" : "border-destructive/40 bg-destructive/5"
             }`}
           >
             <p
               role="status"
               className={`flex items-start gap-2 text-sm ${
-                notice.kind === "ok" ? "text-emerald-700" : "text-red-700"
+                notice.kind === "ok" ? "text-emerald-700" : "text-destructive"
               }`}
             >
               {notice.kind === "ok" ? (
@@ -287,10 +316,14 @@ export default function EnquiriesClient({
 
         {visible.length === 0 ? (
           <Card className="p-10 text-center">
-            <p className="text-sm font-semibold">No Enquiries in this view.</p>
-            <p className="mt-1 text-xs font-medium text-foreground">
-              {canManage ? "Use New Enquiry to capture one." : "Nothing to show for this filter."}
+            <p className="text-sm font-semibold">
+              {rows.length === 0 ? "No Enquiries yet." : "No Enquiries match these filters."}
             </p>
+            {(rows.length > 0 || canManage) && (
+              <p className="mt-1 text-xs font-medium text-foreground">
+                {rows.length > 0 ? "Clear a filter to see more." : "Use New Enquiry to add one."}
+              </p>
+            )}
           </Card>
         ) : (
           // A rule between rows, not a filled card behind each one: ten
@@ -301,17 +334,20 @@ export default function EnquiriesClient({
                 it is, where they are, what they asked about — rather than two
                 facts stacked in one cell. Only the Plot keeps a second line,
                 for its Project and type, as on Plot Inventory. */}
-            <table className="phone-list w-full min-w-[64rem] border-collapse text-sm">
+            {/* Fixed widths: a filter changes the rows and must not move the columns.
+                Below xl Mobile and City fold in under the Name, so Follow-up and
+                Update stay on screen without a sideways scroll. */}
+            <table className="phone-list w-full table-fixed border-collapse text-sm">
               <thead className="border-b border-border text-left text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                <tr>
-                  <th className="w-[6rem] px-3 py-1">Date</th>
-                  <th className="px-3 py-1">Name</th>
-                  <th className="w-[7.5rem] px-3 py-1">Mobile</th>
-                  <th className="w-[7rem] px-3 py-1">City</th>
-                  <th className="px-3 py-1">Plot · Type / Project</th>
-                  <th className="w-[9.5rem] px-3 py-1">Source</th>
-                  <th className="w-[8rem] px-3 py-1">Follow-up</th>
-                  <th className="w-[6rem] px-3 py-1 text-center">Action</th>
+                <tr className="[&>th]:whitespace-nowrap [&>th]:px-2 [&>th]:py-2 lg:[&>th]:px-3">
+                  <th className="w-[5.5rem] lg:w-[6.25rem]">Date</th>
+                  <th>Name</th>
+                  <th className="w-[7.5rem] md:max-xl:hidden">Mobile</th>
+                  <th className="w-[7.75rem] md:max-xl:hidden">City</th>
+                  <th className="md:max-lg:!whitespace-normal">Plot · Type / Project</th>
+                  <th className="w-[7rem] lg:w-[9.25rem]">Source</th>
+                  <th className="w-[8rem] lg:w-[9.75rem]">Follow-up</th>
+                  <th className="w-[6rem] text-center lg:w-[6.75rem]">Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -319,16 +355,22 @@ export default function EnquiriesClient({
                   <tr
                     key={e.id}
                     id={`enq-${e.id}`}
-                    className={`${e.id === focus ? "bg-primary/10 " : ""}h-14 border-b border-border/60 align-middle transition-colors hover:bg-secondary/50 [&>td]:px-3 [&>td]:py-2`}
+                    className={`${e.id === focus ? "bg-primary/10 " : ""}h-14 border-b border-border/60 align-middle transition-colors hover:bg-secondary/50 [&>td]:px-2 [&>td]:py-2 lg:[&>td]:px-3`}
                   >
                     <td className="at-end whitespace-nowrap tabular-nums text-muted-foreground">
                       {formatIstDate(e.createdAt)}
                     </td>
                     <td className="max-md:font-semibold">
                       <PersonLink personId={e.personId} name={e.name} />
+                      <span className="hidden flex-wrap gap-x-2 text-xs tabular-nums md:max-xl:flex">
+                        <span>{e.mobileMasked}</span>
+                        {e.city !== "—" && <span>{e.city}</span>}
+                      </span>
                     </td>
-                    <td className="whitespace-nowrap">{e.mobileMasked}</td>
-                    <td className={!e.city || e.city === "—" ? "at-none" : "at-end"}>{e.city || "—"}</td>
+                    <td className="whitespace-nowrap tabular-nums md:max-xl:hidden">{e.mobileMasked}</td>
+                    <td className={`md:max-xl:hidden ${e.city === "—" ? "at-none text-[hsl(var(--placeholder))]" : "at-end"}`}>
+                      {e.city}
+                    </td>
                     <td>
                       {/* Owner 2 Nov — as on Buyback: Plot No. · Type, the
                           Project (code first, 18 Nov) under it. No Plot → what was asked for, or
@@ -343,16 +385,10 @@ export default function EnquiriesClient({
                             </span>
                           )}
                         </span>
-                      ) : e.plotRequirement ? (
-                        <span className="block italic" title={e.plotRequirement}>
-                          {e.plotRequirement}
-                        </span>
                       ) : (
-                        <span className="block text-muted-foreground">General</span>
+                        <span className="block">{askedFor(e)}</span>
                       )}
-                      {e.project && (
-                        <span className="block text-[11px] font-medium text-foreground">{e.project}</span>
-                      )}
+                      <span className="block text-xs">{e.project}</span>
                     </td>
                     <td className="at-end" data-label="Source">
                       <Cell
@@ -376,10 +412,22 @@ export default function EnquiriesClient({
                         value={
                           e.lastOutcome
                             ? (FOLLOW_UP_OUTCOME_LABEL[e.lastOutcome] ?? humanise(e.lastOutcome))
-                            : "No follow-up yet"
+                            : e.status === "ACTIVE"
+                              ? "No follow-up yet"
+                              : "No follow-up"
                         }
-                        under={e.nextFollowUpAt ? `next ${formatIstDate(e.nextFollowUpAt)}` : null}
+                        under={
+                          e.nextFollowUpAt &&
+                          (istDay(new Date(e.nextFollowUpAt)) < today ? (
+                            // The day has gone by and nobody has called.
+                            <span className="whitespace-nowrap font-semibold text-destructive">due {formatIstDate(e.nextFollowUpAt)}</span>
+                          ) : (
+                            <span className="whitespace-nowrap">next {formatIstDate(e.nextFollowUpAt)}</span>
+                          ))
+                        }
                       />
+                      {/* A phone has no hover for the Closed badge to answer. */}
+                      {e.closeReason && <span className="flex text-xs md:sr-only">{e.closeReason}</span>}
                     </td>
                     {/* Owner 2 Nov — every row says where it stands: Update
                         (yellow) while Active, Booked (green), Closed (red, the
@@ -419,7 +467,7 @@ export default function EnquiriesClient({
                               </DropdownMenuItem>
                               <DropdownMenuItem
                                 onSelect={() => setClosing(e)}
-                                className="text-red-700 focus:text-red-700"
+                                className="text-destructive focus:text-destructive"
                               >
                                 Close Enquiry
                               </DropdownMenuItem>
@@ -465,7 +513,8 @@ export default function EnquiriesClient({
       )}
 
       {closing && (
-        <Modal title={`Close enquiry · ${closing.name}`} onClose={() => setClosing(null)}>
+        <Modal title="Close Enquiry" onClose={() => setClosing(null)}>
+          <EnquiryFacts enquiry={closing} />
           <form
             className="space-y-3"
             onSubmit={async (ev) => {
@@ -476,14 +525,14 @@ export default function EnquiriesClient({
             }}
           >
             <Field label="Close reason — compulsory">
-              <RemarkSelect presets="closeEnquiry" name="reason" required />
+              <RemarkSelect className={inputClass} presets="closeEnquiry" name="reason" required />
             </Field>
-            <div className="flex justify-end gap-2">
+            <div className="flex justify-end gap-2 pt-2">
               <Button type="button" variant="outline" size="sm" onClick={() => setClosing(null)}>
                 Back
               </Button>
-              <Button type="submit" size="sm" disabled={busy}>
-                Confirm close
+              <Button type="submit" size="sm" variant="destructive" disabled={busy}>
+                {busy ? "Saving…" : "Close Enquiry"}
               </Button>
             </div>
           </form>
@@ -509,50 +558,6 @@ const PLOT_STATUS_LABEL: Record<string, string> = {
   REFUND_PENDING: "Refund Pending",
   DELIVERED: "Delivered",
 };
-
-/**
- * Who the Enquiry came through — the Booking form's Sold By picker in every
- * respect: choose from the list, and what was chosen is echoed underneath as
- * the reference over the name, so a wrong pick is visible before submitting.
- *
- * It carries no label of its own: it sits inside a Field that already names
- * it — "Which Member" or "Which Customer", on the row under the Source.
- */
-function SourcePersonPicker({
-  name,
-  placeholder,
-  options,
-  className,
-}: {
-  name: string;
-  placeholder: string;
-  options: Array<{ id: string; label: string }>;
-  className?: string;
-}) {
-  const [picked, setPicked] = React.useState("");
-  const chosen = options.find((o) => o.id === picked);
-  const [code, ...rest] = (chosen?.label ?? "").split(" · ");
-
-  return (
-    <div className={className}>
-      <PersonPicker
-        name={name}
-        required
-        value={picked}
-        onChange={setPicked}
-        placeholder={placeholder}
-        options={options}
-      />
-      {chosen && (
-        <p className="mt-1 leading-tight">
-          <span className="text-xs font-semibold tabular-nums">{code}</span>
-          <br />
-          <span className="text-[11px] text-muted-foreground">{rest.join(" · ")}</span>
-        </p>
-      )}
-    </div>
-  );
-}
 
 /**
  * New Enquiry — DESIGN §8.2 fields in the Booking form's own order: the Plot
@@ -725,17 +730,29 @@ function CreateEnquiryDialog({
             </Field>
           </div>
 
-          {/* Two questions, two rows, the way the Hold form asks them: who the
-              Enquiry is for, and who it came through. They are usually two
-              different people, and the second used to sit on the tail of the
-              first's dropdown where it read as part of the same answer. */}
-          <div className="sm:col-span-2">
+          {/* Straight under Enquiry For: below Which Member these read as the Member's own. */}
+          {personId === "NEW" && (
+            <>
+              <Field label="Full name">
+                <Input className={inputClass} name="fullName" required />
+              </Field>
+              <Field label="Mobile">
+                <Input className={inputClass} name="mobile" required {...MOBILE_INPUT} />
+              </Field>
+              <Field label="Alternate Mobile (optional)">
+                <Input className={inputClass} name="altMobile" {...MOBILE_INPUT} placeholder="" />
+              </Field>
+              <Field label="City">
+                <CityInput addable inputClassName={inputClass} name="city" />
+              </Field>
+            </>
+          )}
+
+          {/* Who it is for and who it came through are two questions, on two
+              rows: they are usually two different people. */}
+          <div className={source.startsWith("BY_") ? "" : "sm:col-span-2"}>
             <Field label="Enquiry Source">
-              <select
-                className={`${inputClass} w-full`}
-                value={source}
-                onChange={(e) => setSource(e.target.value)}
-              >
+              <select className={inputClass} value={source} onChange={(e) => setSource(e.target.value)}>
                 {SOURCE_OPTIONS.map((value) => (
                   <option key={value} value={value}>
                     {SOURCE_LABEL[value]}
@@ -744,68 +761,46 @@ function CreateEnquiryDialog({
               </select>
             </Field>
           </div>
-
           {source === "BY_MEMBER" && (
-            <div className="sm:col-span-2">
-              <Field label="Which Member">
-                <SourcePersonPicker
-                  key="member"
-                  name="sourceMemberId"
-                  placeholder="Search by Member ID or name"
-                  options={members}
-                />
-              </Field>
-            </div>
+            <Field label="Which Member">
+              <PersonPicker
+                key="member"
+                name="sourceMemberId"
+                required
+                placeholder="Search by Member ID or name"
+                options={members}
+              />
+            </Field>
           )}
           {source === "BY_CUSTOMER" && (
-            <div className="sm:col-span-2">
-              <Field label="Which Customer">
-                <SourcePersonPicker
-                  key="customer"
-                  name="sourceCustomerId"
-                  placeholder="Search by Customer ID or name"
-                  options={customers}
-                />
-              </Field>
-            </div>
-          )}
-
-          {personId === "NEW" && (
-            <div className="grid gap-2 sm:col-span-2 sm:grid-cols-2">
-              <Input className="h-9 text-xs" name="fullName" placeholder="Full name" required />
-              <Input
-                className="h-9 text-xs"
-                name="mobile"
+            <Field label="Which Customer">
+              <PersonPicker
+                key="customer"
+                name="sourceCustomerId"
                 required
-                {...MOBILE_INPUT}
-                placeholder="Mobile"
+                placeholder="Search by Customer ID or name"
+                options={customers}
               />
-              <Input
-                className="h-9 text-xs"
-                name="altMobile"
-                {...MOBILE_INPUT}
-                placeholder="Alternate Mobile (optional)"
-                aria-label="Alternate Mobile"
-              />
-              <CityInput addable inputClassName="h-9 text-xs" name="city" placeholder="City" />
-            </div>
+            </Field>
           )}
 
-          <Field label="Next follow-up date">
-            <input
-              name="date"
-              type="date"
-              required
-              min={istDay(new Date())}
-              defaultValue={addIstDays(istDay(new Date()), 1)}
-              className={inputClass}
-            />
-          </Field>
+          <div className="sm:col-span-2">
+            <Field label="Next follow-up date">
+              <input
+                name="date"
+                type="date"
+                required
+                min={istDay(new Date())}
+                defaultValue={addIstDays(istDay(new Date()), 1)}
+                className={inputClass}
+              />
+            </Field>
+          </div>
 
           {/* A remark is a sentence, not a field width — it takes the row. */}
           <div className="sm:col-span-2">
             <Field label="Remark">
-              <RemarkSelect presets="newEnquiry" name="remark" className="h-9 text-xs" />
+              <RemarkSelect className={inputClass} presets="newEnquiry" name="remark" />
             </Field>
           </div>
         </div>
@@ -835,32 +830,41 @@ function FollowUpDialog({
   onSubmit: (outcome: (typeof OUTCOMES)[number], remark: string, nextIso: string) => void;
 }) {
   const [history, setHistory] = React.useState<Awaited<ReturnType<typeof loadFollowUps>> | null>(null);
+  const [failed, setFailed] = React.useState(false);
 
   React.useEffect(() => {
-    loadFollowUps(enquiry.id).then(setHistory);
+    loadFollowUps(enquiry.id).then(setHistory, () => setFailed(true));
   }, [enquiry.id]);
+
+  // Newest first, down to what was noted when the Enquiry was taken.
+  const entries = history && [
+    ...history.map((h) => ({ ...h, title: FOLLOW_UP_OUTCOME_LABEL[h.outcome] ?? humanise(h.outcome) })),
+    ...(enquiry.remark ? [{ at: enquiry.createdAt, title: "New Enquiry", remark: enquiry.remark, nextAt: null }] : []),
+  ];
 
   return (
     // Owner 2 Nov — the heading is "Follow-up", centred; the name is in the box under it.
     <Modal title="Follow-up" centerTitle onClose={onClose}>
-      <div className="rounded-xl border border-border/60 bg-secondary p-3 text-xs">
-        <p className="font-semibold text-foreground">
-          {enquiry.name} · {enquiry.project} · {enquiry.plot}
-        </p>
-      </div>
+      <EnquiryFacts enquiry={enquiry} />
 
-      <div className="max-h-32 overflow-auto rounded-xl border border-border/50 p-3 text-[11px] text-muted-foreground">
-        {history === null ? (
-          "Loading history…"
-        ) : history.length === 0 ? (
-          "No previous follow-up."
+      <div className="max-h-40 overflow-auto rounded-xl border border-border/60 px-3 text-xs">
+        {failed ? (
+          <p className="py-2.5 text-destructive">Earlier follow-ups could not be loaded. Close this and open it again.</p>
+        ) : !entries ? (
+          <p className="py-2.5">Loading history…</p>
+        ) : entries.length === 0 ? (
+          <p className="py-2.5">No previous follow-up.</p>
         ) : (
-          <ul className="space-y-1">
-            {history.map((h, i) => (
-              <li key={i}>
-                {formatIst(h.at)} — {FOLLOW_UP_OUTCOME_LABEL[h.outcome] ?? humanise(h.outcome)}
-                {h.remark ? ` · ${h.remark}` : ""}
-                {h.nextAt ? ` · next ${formatIstDate(h.nextAt)}` : ""}
+          <ul className="divide-y divide-border/60">
+            {entries.map((h, i) => (
+              <li key={i} className="py-2">
+                <p className="flex flex-wrap items-baseline justify-between gap-x-3 tabular-nums">
+                  <span>
+                    <span className="font-semibold">{h.title}</span> · {formatIst(h.at)}
+                  </span>
+                  {h.nextAt && <span>next {formatIstDate(h.nextAt)}</span>}
+                </p>
+                {h.remark && <p className="mt-0.5 break-words">{h.remark}</p>}
               </li>
             ))}
           </ul>
@@ -899,7 +903,7 @@ function FollowUpDialog({
           />
         </Field>
         <Field label="Remark">
-          <RemarkSelect presets="followUp" name="remark" />
+          <RemarkSelect className={inputClass} presets="followUp" name="remark" />
         </Field>
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="outline" size="sm" onClick={onClose}>
