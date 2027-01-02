@@ -23,8 +23,10 @@ import { PersonPicker, personLabel } from "@/components/person-picker";
 // inventory bundle starts to matter.
 import {
   BookingFormDialog,
+  Choice,
   CustomerParties,
   DeliverDialog,
+  FormSection,
   ReviewDialog,
   type BookableView,
   type BookingRowView,
@@ -1579,47 +1581,48 @@ export default function PlotsClient({
                   rows: a Hold placed for a Customer by a Member is two people,
                   and squeezing the second onto the tail of a dropdown read as
                   one. */}
-              <Field label="Requested By">
-                <select
-                  className={inputClass}
+              <FormSection title="Requested By">
+                <Choice
+                  label="Requested By"
                   value={holdSourceType}
-                  onChange={(e) => {
-                    setHoldSourceType(e.target.value as SoldByType);
+                  onChange={(next) => {
+                    setHoldSourceType(next);
                     setHoldSourcePerson("");
                   }}
-                >
-                  <option value="THREE_PERCENT_CLUB">3% Club — direct</option>
-                  <option value="MEMBER">Member</option>
-                  <option value="CUSTOMER">Customer</option>
-                </select>
-              </Field>
+                  options={[
+                    ["THREE_PERCENT_CLUB", "3% Club"],
+                    ["MEMBER", "Member"],
+                    ["CUSTOMER", "Customer"],
+                  ]}
+                />
 
-              {holdSourceType !== "THREE_PERCENT_CLUB" && (
-                <Field label={holdSourceType === "MEMBER" ? "Which Member" : "Which Customer"}>
-                  <PersonPicker
-                    required
-                    value={holdSourcePerson}
-                    onChange={setHoldSourcePerson}
-                    placeholder={
-                      holdSourceType === "MEMBER"
-                        ? "Search by Member ID or name"
-                        : "Search by Customer ID, name or mobile"
-                    }
-                    // Only what the row above it says. `members` is Active
-                    // Members by construction, and an Active Member is kept out
-                    // of the Customer list because the credit would have to be
-                    // recorded as Member anyway (PRD §6.7).
-                    options={
-                      holdSourceType === "MEMBER"
-                        ? members.map((m) => ({
-                            id: m.personId,
-                            label: `${m.memberId} · ${m.fullName}`,
-                          }))
-                        : customerOptions.filter((o) => !activeMemberPersonIds.has(o.id))
-                    }
-                  />
-                </Field>
-              )}
+                {holdSourceType !== "THREE_PERCENT_CLUB" && (
+                  <Field label={holdSourceType === "MEMBER" ? "Which Member" : "Which Customer"}>
+                    <PersonPicker
+                      required
+                      value={holdSourcePerson}
+                      onChange={setHoldSourcePerson}
+                      placeholder={
+                        holdSourceType === "MEMBER"
+                          ? "Search by Member ID or name"
+                          : "Search by Customer ID, name or mobile"
+                      }
+                      // Only what the row above it says. `members` is Active
+                      // Members by construction, and an Active Member is kept out
+                      // of the Customer list because the credit would have to be
+                      // recorded as Member anyway (PRD §6.7).
+                      options={
+                        holdSourceType === "MEMBER"
+                          ? members.map((m) => ({
+                              id: m.personId,
+                              label: `${m.memberId} · ${m.fullName}`,
+                            }))
+                          : customerOptions.filter((o) => !activeMemberPersonIds.has(o.id))
+                      }
+                    />
+                  </Field>
+                )}
+              </FormSection>
 
               <PastHolds rows={dialog.plot.pastHolds} />
             </>

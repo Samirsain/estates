@@ -1044,7 +1044,7 @@ export default function BookingsClient({
               .map((p) => ({ personId: p.personId, role: p.role as PartyInput["role"], sharePercent: p.sharePercent ?? "" })),
             schedule: (
               detail.scheduleVersions.find((s) => s.status === "PENDING") ?? detail.scheduleVersions.find((s) => s.status === "ACTIVE")
-            )?.instalments.map((i) => ({ seq: i.seq, percent: i.scheduled, dueDate: i.dueDate.slice(0, 10) })) ?? [],
+            )?.instalments.map((i) => ({ seq: i.seq, percent: i.scheduled, dueDate: istDay(i.dueDate) })) ?? [],
           }}
           bookable={bookable}
           people={people}
@@ -1844,10 +1844,10 @@ function BookingDetailPanel({
         <Section title="Customers" icon={<Users className="h-3.5 w-3.5" />} fill>
           {currentParties.length === 0 && (
             // CR-029 — booked under the Member before the Customer is known.
-            <p className="text-xs text-muted-foreground">
+            <div className="text-xs text-muted-foreground">
               <Badge variant="warning">Customer Pending</Badge>
               <span className="mt-1.5 block">Add Customer, above, puts the buyer on this same Booking.</span>
-            </p>
+            </div>
           )}
           <ul className="space-y-2">
             {currentParties.map((p) => (
@@ -2735,25 +2735,53 @@ export type FormOut = {
   reason?: string;
 };
 
+/**
+ * One step of a form: its name on the left, and everything it asks on one
+ * shared pair of edges on the right, so each step reads the same way. Stacked
+ * on a phone. `labelFirst` lines the name up with a field's label instead of
+ * with a control.
+ */
+export function FormSection({
+  title,
+  labelFirst,
+  first,
+  children,
+}: {
+  /** Left out when the dialog's own title already says it: then the fields take the full width. */
+  title?: string;
+  labelFirst?: boolean;
+  /** The first step has the dialog's title above it, not another step. */
+  first?: boolean;
+  children: React.ReactNode;
+}) {
+  if (!title) return <section className="space-y-3">{children}</section>;
+  return (
+    <section
+      className={`grid gap-3 sm:grid-cols-[7.5rem_minmax(0,1fr)] sm:gap-4 ${first ? "pt-1" : "border-t border-border/60 pt-4"}`}
+    >
+      <h3 className={`text-sm font-semibold text-foreground ${labelFirst ? "sm:-mt-0.5" : "sm:pt-2.5"}`}>{title}</h3>
+      <div className="min-w-0 space-y-3">{children}</div>
+    </section>
+  );
+}
+
 /** One question answered by a tap — the Review dialog's Approve / Reject control, for any short list. */
-function Choice<T extends string>({
+export function Choice<T extends string>({
   label,
   value,
   options,
   onChange,
-  className = "",
 }: {
   label: string;
   value: T;
   options: readonly (readonly [T, string])[];
   onChange: (value: T) => void;
-  className?: string;
 }) {
   return (
     <div
       role="group"
       aria-label={label}
-      className={`grid auto-cols-fr grid-flow-col rounded-xl border border-border bg-secondary p-1 text-xs ${className}`}
+      className="grid auto-cols-fr grid-flow-col rounded-xl border border-border bg-secondary p-1 text-xs"
     >
       {options.map(([key, text]) => (
         <button
@@ -2870,7 +2898,7 @@ export function BookingFormDialog({
   }
 
   return (
-    <Modal title={title} onClose={onClose}>
+    <Modal title={title} onClose={onClose} width="w-[min(44rem,94vw)]">
       {/* Owner 2 Nov — four groups in task order, split by a hairline: the
           Plot, who buys it, how it was sold, how it is paid. The actions stay
           pinned to the dialog's foot however long the form runs. */}
@@ -2903,7 +2931,7 @@ export function BookingFormDialog({
           });
         }}
       >
-        <div className="space-y-3">
+        <FormSection title="Plot" labelFirst first>
         {fixedPlot ? (
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Project">
@@ -2963,7 +2991,7 @@ export function BookingFormDialog({
         )}
 
         {plot && (
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-xl border border-border/60 bg-secondary/60 px-3 py-2 text-xs sm:grid-cols-3">
+          <dl className="grid grid-cols-2 gap-x-3 gap-y-2 rounded-xl border border-border/60 bg-secondary/60 px-3 py-2 text-xs sm:grid-cols-3">
             <div>
               <dt className="text-[11px] text-muted-foreground">Size (W × L)</dt>
               <dd className="font-medium tabular-nums">
@@ -2988,7 +3016,7 @@ export function BookingFormDialog({
             )}
           </dl>
         )}
-        </div>
+        </FormSection>
 
         <CustomerParties
           parties={parties}
@@ -3005,23 +3033,19 @@ export function BookingFormDialog({
 
         {/* Who sold it sits beside how it was sold; the Booking Date flows
             after, and only a backdated one asks why, across the full width. */}
-        <section className="space-y-3 border-t border-border/60 pt-4">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <h3 className="text-sm font-semibold text-foreground">Sold By</h3>
-            {!noCustomer && (
-              <Choice
-                label="Sold By"
-                className="sm:w-80"
-                value={soldByType}
-                onChange={setSoldByType}
-                options={[
-                  ["MEMBER", "Member"],
-                  ["CUSTOMER", "Customer"],
-                  ["THREE_PERCENT_CLUB", "3% Club"],
-                ]}
-              />
-            )}
-          </div>
+        <FormSection title="Sold By" labelFirst={noCustomer}>
+          {!noCustomer && (
+            <Choice
+              label="Sold By"
+              value={soldByType}
+              onChange={setSoldByType}
+              options={[
+                ["MEMBER", "Member"],
+                ["CUSTOMER", "Customer"],
+                ["THREE_PERCENT_CLUB", "3% Club"],
+              ]}
+            />
+          )}
           <div className="grid gap-3 sm:grid-cols-2">
             {soldByType !== "THREE_PERCENT_CLUB" && (
               <SoldByPicker
@@ -3052,22 +3076,18 @@ export function BookingFormDialog({
               </div>
             )}
           </div>
-        </section>
+        </FormSection>
 
-        <section className="space-y-3 border-t border-border/60 pt-4">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <h3 className="text-sm font-semibold text-foreground">Payment Schedule</h3>
-            <Choice
-              label="Payment Schedule"
-              className="sm:w-80"
-              value={payFull ? "FULL" : "PARTS"}
-              onChange={(v) => setPayFull(v === "FULL")}
-              options={[
-                ["PARTS", "In instalments"],
-                ["FULL", "Full payment"],
-              ]}
-            />
-          </div>
+        <FormSection title="Payment">
+          <Choice
+            label="Payment Schedule"
+            value={payFull ? "FULL" : "PARTS"}
+            onChange={(v) => setPayFull(v === "FULL")}
+            options={[
+              ["PARTS", "In instalments"],
+              ["FULL", "Full payment"],
+            ]}
+          />
           {/* Due dates start at the Booking Date: a backdated Booking could not
               take its first instalment on the day it was booked. */}
           {payFull ? (
@@ -3086,12 +3106,14 @@ export function BookingFormDialog({
           ) : (
             <ScheduleEditor heading={false} schedule={schedule} setSchedule={setSchedule} minDate={bookingDate || today} />
           )}
-        </section>
+        </FormSection>
 
         {requireReason && (
-          <Field label="Reason for replacing this request — compulsory">
-            <RemarkSelect presets="resendBooking" name="reason" className={FIELD} required />
-          </Field>
+          <FormSection title="Reason" labelFirst>
+            <Field label="Why this request is being replaced — compulsory">
+              <RemarkSelect presets="resendBooking" name="reason" className={FIELD} required />
+            </Field>
+          </FormSection>
         )}
 
         {/* Pinned to the dialog's foot: the dialog is the scroller, so Submit
@@ -3148,7 +3170,7 @@ function AddCustomerDialog({
           );
         }}
       >
-        <CustomerParties parties={parties} setParties={setParties} people={people} />
+        <CustomerParties alone parties={parties} setParties={setParties} people={people} />
         <div className="flex justify-end gap-2 border-t border-border/60 pt-3">
           <Button type="button" variant="outline" size="sm" onClick={onClose}>
             Back
@@ -3183,6 +3205,7 @@ export function CustomerParties({
   held,
   unknown,
   setUnknown,
+  alone,
 }: {
   parties: PartyInput[];
   setParties: (rows: PartyInput[]) => void;
@@ -3192,6 +3215,8 @@ export function CustomerParties({
   /** CR-029 — the Customer is not known yet. Only the Booking form offers it. */
   unknown?: boolean;
   setUnknown?: (unknown: boolean) => void;
+  /** The dialog asks nothing else, and its title already says Customer. */
+  alone?: boolean;
 }) {
   const many = parties.length > 1;
   const shareTotal = shareSum(parties);
@@ -3201,31 +3226,17 @@ export function CustomerParties({
     setParties(parties.map((p, i) => (i === index ? { ...p, ...next } : p)));
 
   return (
-    <section className="space-y-3 border-t border-border/60 pt-4">
-      <div className="flex min-h-7 items-center justify-between">
-        <h3 className="text-sm font-semibold text-foreground">Customer</h3>
-        {!unknown && (
-          <Button
-            type="button"
-            size="xs"
-            variant="link"
-            className="px-0"
-            onClick={() => setParties([...parties, { personId: "", role: "ADDITIONAL", sharePercent: "" }])}
-          >
-            + Add Additional Customer
-          </Button>
-        )}
-      </div>
-
+    <FormSection title={alone ? undefined : "Customer"}>
       {parties.map((party, index) => {
         const isNew = party.personId === "NEW";
         const kind = unknown ? "UNKNOWN" : isNew ? "NEW" : "EXISTING";
         const settled = held && index === 0;
         return (
-          <div key={index} className="space-y-2">
+          // More air between two people than inside one, so each box reads as its own person's.
+          <div key={index} className={`space-y-3 ${index > 0 ? "pt-3" : ""}`}>
             {/* One grid for every row, so the Share % and Remove columns line up. */}
             {many && (
-              <div className="grid grid-cols-[minmax(0,1fr)_auto_4rem] items-center gap-2 text-xs font-medium">
+              <div className="grid grid-cols-[minmax(0,1fr)_auto_1.75rem] max-md:grid-cols-[minmax(0,1fr)_auto_2.25rem] items-center gap-2 text-xs font-medium">
                 <span>{index === 0 ? "Primary Customer" : "Additional Customer"}</span>
                 <label className="flex items-center gap-2">
                   Share %
@@ -3244,14 +3255,16 @@ export function CustomerParties({
                 {index > 0 ? (
                   <Button
                     type="button"
-                    size="xs"
+                    size="icon-sm"
                     variant="ghost"
+                    aria-label="Remove this Customer"
+                    title="Remove"
                     onClick={() => {
                       const rest = parties.filter((_, i) => i !== index);
                       setParties(rest.length > 1 && !untouched ? fillShares(rest, 0, rest[0].sharePercent) : rest);
                     }}
                   >
-                    Remove
+                    <X className="h-3.5 w-3.5" />
                   </Button>
                 ) : (
                   <span aria-hidden />
@@ -3295,7 +3308,7 @@ export function CustomerParties({
             {settled && <p className="text-xs text-muted-foreground">This Plot is on Hold for this Customer.</p>}
 
             {kind === "NEW" && (
-              <div className="grid gap-2 sm:grid-cols-3">
+              <div className="grid gap-3 sm:grid-cols-3">
                 <Field label="Full name">
                   <Input
                     autoFocus
@@ -3336,19 +3349,32 @@ export function CustomerParties({
         );
       })}
 
-      {many && (
-        <div className="flex items-center justify-between">
-          <Button type="button" size="xs" variant="outline" onClick={() => setParties(splitEqually(parties))}>
-            Split equally
-          </Button>
-          <span
-            className={`text-xs tabular-nums ${shareProblem && !untouched ? "font-medium text-red-700" : "text-muted-foreground"}`}
+      {/* The same foot as the instalments: what adds a row on the left, the total on the right. */}
+      {!unknown && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            onClick={() => setParties([...parties, { personId: "", role: "ADDITIONAL", sharePercent: "" }])}
           >
-            Shares total {shareTotal}%
-          </span>
+            + Add Additional Customer
+          </Button>
+          {many && (
+            <>
+              <Button type="button" size="xs" variant="outline" onClick={() => setParties(splitEqually(parties))}>
+                Split equally
+              </Button>
+              <span
+                className={`ml-auto text-xs tabular-nums ${shareProblem && !untouched ? "font-medium text-red-700" : "text-muted-foreground"}`}
+              >
+                Shares total {shareTotal}%
+              </span>
+            </>
+          )}
         </div>
       )}
-    </section>
+    </FormSection>
   );
 }
 
@@ -3384,20 +3410,20 @@ function ScheduleEditor({
       : remaining > 0
         ? `Add ${remaining}% more — the schedule must total 100%.`
         : `Remove ${round4(-remaining)}% — the schedule must total 100%.`;
-  // Revise adds a Received column and drops Remove to an icon, so the date
-  // field keeps its width on a phone.
+  // Remove is an icon at the row's end, so the date keeps its width on a
+  // phone; Revise adds a Received column.
   const grid = received
     ? "grid grid-cols-[1rem_4.5rem_minmax(0,1fr)_3.75rem_1.5rem] items-center gap-1 sm:gap-2 sm:grid-cols-[1.5rem_5rem_minmax(0,1fr)_5rem_1.75rem]"
-    : "grid grid-cols-[1.25rem_4.5rem_minmax(0,1fr)_4rem] items-center gap-2 sm:grid-cols-[1.5rem_minmax(0,1fr)_minmax(0,1fr)_4rem]";
+    : "grid grid-cols-[1rem_4.5rem_minmax(0,1fr)_2.25rem] items-center gap-2 sm:grid-cols-[1rem_minmax(0,1fr)_minmax(0,1fr)_1.75rem]";
   return (
     <section className="space-y-2">
       {!received && heading && <h3 className="text-sm font-semibold text-foreground">Payment Schedule</h3>}
       {/* Revise (owner, 4 Nov 2026): one list, no separate current-schedule
           box; Received sits beside Due date, the date with its % under it. */}
-      <div className={`${grid} text-[11px] font-medium uppercase tracking-wide text-muted-foreground`}>
-        <span className="text-center">#</span>
-        <span className="px-3">%</span>
-        <span className="px-3">Due date</span>
+      <div className={`${grid} !mb-[-0.25rem] text-xs font-medium text-muted-foreground`}>
+        <span aria-hidden />
+        <span>%</span>
+        <span>Due date</span>
         {received && <span>Received</span>}
         <span aria-hidden />
       </div>
@@ -3472,14 +3498,14 @@ function ScheduleEditor({
             {schedule.length > 1 && !got ? (
               <Button
                 type="button"
-                size={received ? "icon-sm" : "xs"}
+                size="icon-sm"
                 variant="ghost"
                 aria-label={`Remove instalment ${line.seq}`}
-                title={received ? "Remove" : undefined}
+                title="Remove"
                 // A fully received instalment is history: its % cannot grow.
                 onClick={() => setSchedule(removeRow(schedule, index, (r) => !received?.get(r.seq)?.full))}
               >
-                {received ? <X className="h-3.5 w-3.5" /> : "Remove"}
+                <X className="h-3.5 w-3.5" />
               </Button>
             ) : (
               <span aria-hidden />
@@ -3548,21 +3574,21 @@ function paidFirst(
   const receivedUnits = lines.reduce((sum, i) => sum + percentUnits(i.received), 0n);
   const paid = (receivedUnits / FOUR_PLACES) * FOUR_PLACES;
   const unchanged = {
-    rows: lines.map((i) => ({ seq: i.seq, percent: i.scheduled, dueDate: i.dueDate.slice(0, 10) })),
+    rows: lines.map((i) => ({ seq: i.seq, percent: i.scheduled, dueDate: istDay(i.dueDate) })),
     received: new Map(lines.filter((i) => Number(i.received) > 0).map((i) =>
       [i.seq, { percent: i.received, on: i.receivedOn, full: Number(i.received) >= Number(i.scheduled) }] as const)),
   };
   if (paid <= 0n) return unchanged;
 
   const lastOn = lines.map((i) => i.receivedOn).filter((on): on is string => !!on).sort().at(-1);
-  const paidDay = lastOn ? istDay(new Date(lastOn)) : lines[0]?.dueDate.slice(0, 10) ?? bookingDay;
+  const paidDay = lastOn ? istDay(new Date(lastOn)) : (lines[0] ? istDay(lines[0].dueDate) : bookingDay);
   const rows: ScheduleRowInput[] = [{ seq: 1, percent: fromUnits(paid), dueDate: paidDay < bookingDay ? bookingDay : paidDay }];
   // Each instalment's share of the schedule above the paid part, in order.
   let before = 0n;
   for (const i of lines) {
     const after = before + percentUnits(i.scheduled);
     const unpaid = after - (before > paid ? before : paid);
-    if (unpaid > 0n) rows.push({ seq: rows.length + 1, percent: fromUnits(unpaid), dueDate: i.dueDate.slice(0, 10) });
+    if (unpaid > 0n) rows.push({ seq: rows.length + 1, percent: fromUnits(unpaid), dueDate: istDay(i.dueDate) });
     before = after;
   }
   return { rows, received: new Map([[1, { percent: fromUnits(paid), on: lastOn ?? null, full: true }]]) };
@@ -3807,7 +3833,7 @@ function SoldByPicker({
           }));
 
   return (
-    <div>
+    <div className="relative">
       <Field label={type === "MEMBER" ? "Selling Member" : "Selling Customer"}>
         <PersonPicker
           name={name}
@@ -3819,9 +3845,14 @@ function SoldByPicker({
         />
       </Field>
       {type === "MEMBER" && buyerId && buyerId !== picked && options.some((o) => o.id === buyerId) && (
-        <Button type="button" size="xs" variant="link" className="px-0" onClick={() => setPicked(buyerId)}>
+        // On the label's line: under the field it pushed the row beside it out of step.
+        <button
+          type="button"
+          onClick={() => setPicked(buyerId)}
+          className="absolute -top-1.5 right-0 rounded py-1.5 text-[11px] font-medium leading-4 text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+        >
           Same as the Customer
-        </Button>
+        </button>
       )}
     </div>
   );

@@ -67,12 +67,12 @@ export function Modal({
           type="button"
           aria-label="Close"
           onClick={() => ref.current?.close()}
-          className="absolute right-3 top-3 inline-flex h-7 w-7 max-md:right-2 max-md:top-2 max-md:h-10 max-md:w-10 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+          className="absolute right-3 top-[18px] inline-flex h-7 w-7 max-md:right-2 max-md:top-2 max-md:h-10 max-md:w-10 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
         >
           <X className="h-4 w-4" />
         </button>
         {title && (
-          <div className={`pr-8 ${centerTitle ? "pl-8 text-center" : ""}`}>
+          <div className={`!mt-0 pr-8 ${centerTitle ? "pl-8 text-center" : ""}`}>
             <h2 className="text-base font-semibold">{title}</h2>
             {description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}
           </div>
